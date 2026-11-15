@@ -39,6 +39,20 @@ ALTER TABLE portal_users
   ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;
 ALTER TABLE portal_users
   ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+ALTER TABLE portal_users
+  ADD COLUMN IF NOT EXISTS referral_slug TEXT UNIQUE;
+ALTER TABLE portal_users
+  ADD COLUMN IF NOT EXISTS settlement_bank_code TEXT;
+ALTER TABLE portal_users
+  ADD COLUMN IF NOT EXISTS settlement_bank_name TEXT;
+ALTER TABLE portal_users
+  ADD COLUMN IF NOT EXISTS settlement_account_number TEXT;
+ALTER TABLE portal_users
+  ADD COLUMN IF NOT EXISTS settlement_account_name TEXT;
+ALTER TABLE portal_users
+  ADD COLUMN IF NOT EXISTS paystack_subaccount_code TEXT;
+ALTER TABLE portal_users
+  ADD COLUMN IF NOT EXISTS custom_pricing JSONB DEFAULT '{}'::jsonb;
 
 CREATE TABLE IF NOT EXISTS portal_password_reset_tokens (
   token_hash TEXT PRIMARY KEY,
@@ -174,6 +188,21 @@ ALTER TABLE transcript_requests
 
 ALTER TABLE transcript_requests
   ADD COLUMN IF NOT EXISTS attachments JSONB DEFAULT '[]'::jsonb;
+
+ALTER TABLE transcript_requests
+  ADD COLUMN IF NOT EXISTS admin_id UUID REFERENCES portal_users(id) ON DELETE SET NULL;
+
+ALTER TABLE transcript_requests
+  ADD COLUMN IF NOT EXISTS platform_fee_kobo INTEGER DEFAULT 0;
+
+ALTER TABLE transcript_requests
+  ADD COLUMN IF NOT EXISTS admin_payout_kobo INTEGER DEFAULT 0;
+
+ALTER TABLE transcript_requests
+  ADD COLUMN IF NOT EXISTS paystack_subaccount_code TEXT;
+
+CREATE INDEX IF NOT EXISTS transcript_requests_admin_created_idx
+  ON transcript_requests (admin_id, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS transcript_requests_matriculation_number_idx
   ON transcript_requests (matriculation_number);

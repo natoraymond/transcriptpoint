@@ -51,6 +51,7 @@ export async function POST(request: Request) {
 
     const resendApiKey = process.env.RESEND_API_KEY;
     const emailFrom = process.env.EMAIL_FROM;
+    let emailSent = false;
 
     if (resendApiKey && emailFrom) {
       try {
@@ -60,7 +61,28 @@ export async function POST(request: Request) {
           to: email,
           subject: "Reset your TranscriptPoint password",
           text: `Hello ${user.fullName},\n\nWe received a request to reset the password for your TranscriptPoint account.\n\nClick the link below within 1 hour to reset your password:\n${resetUrl}\n\nIf you did not request this, please ignore this email; your account remains secure.\n\nBest regards,\nTranscriptPoint Security`,
+          html: `
+            <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff;">
+              <h2 style="color: #0f172a; margin-bottom: 12px;">Reset your password</h2>
+              <p style="color: #475569; font-size: 14px; line-height: 1.6;">
+                Hello <strong>${user.fullName}</strong>,<br/>
+                We received a request to reset the password for your TranscriptPoint account.
+              </p>
+              <div style="margin: 24px 0;">
+                <a href="${resetUrl}" style="background-color: #173c5c; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 10px; font-weight: 600; font-size: 14px; display: inline-block;">
+                  Reset Password →
+                </a>
+              </div>
+              <p style="font-size: 12px; color: #94a3b8;">
+                Link: <a href="${resetUrl}" style="color: #2563eb;">${resetUrl}</a>
+              </p>
+              <p style="font-size: 11px; color: #94a3b8; margin-top: 20px;">
+                This link expires in 1 hour. If you did not make this request, please ignore this email.
+              </p>
+            </div>
+          `,
         });
+        emailSent = true;
       } catch (emailError) {
         console.error("Unable to send password reset email", emailError);
       }
@@ -70,7 +92,12 @@ export async function POST(request: Request) {
 
     await recordActivity(String(user.id), "password_reset_requested");
 
-    return NextResponse.json(neutralResponse);
+    return NextResponse.json({
+      ...neutralResponse,
+      // In development or when email service is not connected, provide resetUrl directly so the user is never stuck
+      resetUrl: !emailSent ? resetUrl : undefined,
+      emailSent,
+    });
   } catch (error) {
     console.error("Unable to process password reset request", error);
     return NextResponse.json({ error: "Unable to process password reset right now" }, { status: 500 });

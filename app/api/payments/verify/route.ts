@@ -70,7 +70,8 @@ export async function POST(request: Request) {
         recipient_institution AS "recipientInstitution", delivery_method AS "deliveryMethod",
         dhl_delivery_price_kobo AS "dhlDeliveryPriceKobo", dhl_state AS "dhlState", dhl_country AS "dhlCountry",
         payment_status AS "paymentStatus", payment_reference AS "paymentReference",
-        payment_email_sent_at AS "paymentEmailSentAt", user_id AS "userId"
+        payment_email_sent_at AS "paymentEmailSentAt", user_id AS "userId",
+        admin_id AS "adminId", paystack_subaccount_code AS "paystackSubaccountCode"
       FROM transcript_requests
       WHERE id = ${requestId}
       LIMIT 1
@@ -140,9 +141,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "A different payment has already been recorded for this request" }, { status: 409 });
     }
 
+    // Calculate 95% admin payout and 5% platform fee if assigned to an admin
+    const hasAdmin = Boolean(savedRequest.adminId);
+    const platformFeeKobo = hasAdmin ? Math.round(totalAmountKobo * 0.05) : totalAmountKobo;
+    const adminPayoutKobo = hasAdmin ? totalAmountKobo - platformFeeKobo : 0;
+
     await sql`
       UPDATE transcript_requests
         SET payment_status = 'paid', payment_reference = ${reference},
+          platform_fee_kobo = ${platformFeeKobo},
+          admin_payout_kobo = ${adminPayoutKobo},
           user_id = COALESCE(user_id, ${currentUser?.id ?? null}), updated_at = NOW()
       WHERE id = ${requestId}
     `;

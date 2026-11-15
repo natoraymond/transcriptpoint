@@ -16,6 +16,8 @@ type RequestData = {
   dhlCountry?: string;
   dhlState?: string;
   dhlDeliveryPriceKobo?: number | null;
+  adminId?: string | null;
+  paystackSubaccountCode?: string | null;
 };
 type TranscriptOption = { value: string; label: string; amount: number; requiresDhl?: boolean };
 const emptyRequestSnapshot = () => null;
@@ -62,7 +64,7 @@ export default function PaymentClient() {
   const clearRequestAndExit = () => {
     try {
       sessionStorage.removeItem("transcript-request");
-    } catch {}
+    } catch { }
     window.location.href = "/";
   };
 
@@ -114,7 +116,7 @@ export default function PaymentClient() {
           setFetchedRequest(recovered);
           try {
             sessionStorage.setItem("transcript-request", JSON.stringify(recovered));
-          } catch {}
+          } catch { }
 
           // If the request was already paid in the database, prevent duplicate payment and show success
           if (req.paymentStatus === "paid") {
@@ -184,7 +186,7 @@ export default function PaymentClient() {
         setPaymentStatus("");
         try {
           sessionStorage.removeItem("transcript-request");
-        } catch {}
+        } catch { }
         return;
       } else {
         throw new Error(result.error || "Unable to verify your payment");
@@ -205,7 +207,7 @@ export default function PaymentClient() {
       setPaymentStatus("");
       try {
         sessionStorage.removeItem("transcript-request");
-      } catch {}
+      } catch { }
     } finally {
       setIsConfirming(false);
     }
@@ -224,12 +226,27 @@ export default function PaymentClient() {
     try {
       const { default: Paystack } = await import("@paystack/inline-js");
       const paystack = new Paystack();
-      await paystack.checkout({
-        key: publicKey.trim(), email: request.email, amount: totalAmountKobo,
-        currency: "NGN", firstname: request.firstName, lastname: request.surname,
-        onSuccess: async (transaction) => { await confirmPayment(transaction.reference); },
+
+      // Configure checkout with 95/5 subaccount split if this request was created under an admin
+      const checkoutOptions: Record<string, unknown> = {
+        key: publicKey.trim(),
+        email: request.email,
+        amount: totalAmountKobo,
+        currency: "NGN",
+        firstname: request.firstName,
+        lastname: request.surname,
+        onSuccess: async (transaction: { reference: string }) => {
+          await confirmPayment(transaction.reference);
+        },
         onCancel: () => setPaymentStatus("Payment was cancelled."),
-      });
+      };
+
+      if (request.paystackSubaccountCode) {
+        checkoutOptions.subaccount = request.paystackSubaccountCode;
+        checkoutOptions.bearer = "account"; // Main Super Admin account bears standard charges, admin receives their 95% split
+      }
+
+      await paystack.checkout(checkoutOptions as any);
     } catch (error) {
       console.error("Unable to start Paystack checkout", error);
       setPaymentStatus("We could not connect to Paystack. Check your internet connection and try again.");
@@ -385,46 +402,46 @@ export default function PaymentClient() {
       <UniversalNavbar pageTitle="Payment Checkout" badge="Secure" theme="white" hideUser={true} />
       <main className="flex-1 px-4 py-8 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-3xl rounded-[28px] border border-slate-200 bg-white p-6 shadow-[0_18px_45px_rgba(15,23,42,0.08)] sm:p-8">
-        <div className="mb-6"><p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">University of Nigeria Nsukka</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Complete your payment</h1></div>
-        <section className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
-          <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-            <span className="text-sm text-slate-500">Request summary</span>
-            <span className="text-sm font-semibold text-slate-900">Transcript Request</span>
-          </div>
-          <div className="mt-4 space-y-3 text-sm text-slate-600">
-            <div className="flex justify-between gap-4">
-              <span>Service</span>
-              <span className="text-right font-medium text-slate-900">{option.label}</span>
+          <div className="mb-6"><p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">University of Nigeria Nsukka</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-900">Complete your payment</h1></div>
+          <section className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <span className="text-sm text-slate-500">Request summary</span>
+              <span className="text-sm font-semibold text-slate-900">Transcript Request</span>
             </div>
-            {optionAmount > 0 && (
-              <div className="flex justify-between">
-                <span>Transcript fee</span>
-                <span className="font-medium text-slate-900">{formatNaira(optionAmount)}</span>
+            <div className="mt-4 space-y-3 text-sm text-slate-600">
+              <div className="flex justify-between gap-4">
+                <span>Service</span>
+                <span className="text-right font-medium text-slate-900">{option.label}</span>
               </div>
-            )}
-            {dhlFee > 0 && (
-              <div className="flex justify-between">
-                <span>DHL Courier delivery ({request.dhlState ? `${request.dhlState}, ` : ""}{request.dhlCountry || "Destination"})</span>
-                <span className="font-medium text-slate-900">{formatNaira(dhlFee)}</span>
+              {optionAmount > 0 && (
+                <div className="flex justify-between">
+                  <span>Transcript fee</span>
+                  <span className="font-medium text-slate-900">{formatNaira(optionAmount)}</span>
+                </div>
+              )}
+              {dhlFee > 0 && (
+                <div className="flex justify-between">
+                  <span>DHL Courier delivery ({request.dhlState ? `${request.dhlState}, ` : ""}{request.dhlCountry || "Destination"})</span>
+                  <span className="font-medium text-slate-900">{formatNaira(dhlFee)}</span>
+                </div>
+              )}
+              <div className="flex justify-between border-t border-slate-200 pt-3 text-base font-semibold text-slate-900">
+                <span>Total Amount</span>
+                <span>{formatNaira(totalAmount)}</span>
               </div>
-            )}
-            <div className="flex justify-between border-t border-slate-200 pt-3 text-base font-semibold text-slate-900">
-              <span>Total Amount</span>
-              <span>{formatNaira(totalAmount)}</span>
+              <div className="flex justify-between pt-1">
+                <span>Applicant</span>
+                <span className="font-medium text-slate-900">{request.firstName} {request.surname}</span>
+              </div>
             </div>
-            <div className="flex justify-between pt-1">
-              <span>Applicant</span>
-              <span className="font-medium text-slate-900">{request.firstName} {request.surname}</span>
-            </div>
-          </div>
-        </section>
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">Paystack securely collects your payment details after you select the payment method you prefer.</div>
-        {paymentStatus && <p role="status" className="mt-4 text-sm text-slate-600">{paymentStatus}</p>}
-        {pendingReference && !isConfirming && <button type="button" onClick={() => void confirmPayment(pendingReference)} className="mt-3 text-sm font-semibold text-[#173c5c] underline underline-offset-4">Retry payment confirmation / email receipt</button>}
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-between"><button type="button" onClick={() => window.history.back()} className="inline-flex justify-center rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50">Back</button><button type="button" onClick={() => setIsDialogOpen(true)} disabled={isConfirming} className="inline-flex justify-center rounded-xl bg-[#173c5c] px-6 py-3 text-sm font-semibold text-white shadow-lg hover:bg-[#12314a] disabled:opacity-50">Pay {formatNaira(totalAmount)}</button></div>
-      </div>
-      {isDialogOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 px-4 py-6" onClick={() => setIsDialogOpen(false)}><section role="dialog" aria-modal="true" aria-labelledby="payment-confirmation-title" className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8" onClick={(event) => event.stopPropagation()}><p className="text-xs font-semibold uppercase tracking-[.2em] text-slate-500">Review your order</p><h2 id="payment-confirmation-title" className="mt-2 text-2xl font-semibold text-slate-900">Confirm payment</h2><p className="mt-4 text-sm leading-6 text-slate-600">You have added a total of 1 request to your cart.</p><div className="mt-4 flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-4"><span className="text-sm text-slate-600">Your total bill</span><span className="text-lg font-semibold text-slate-900">{formatNaira(totalAmount)}</span></div><p className="mt-5 text-sm text-slate-700">Do you wish to proceed with payment?</p><div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><button type="button" onClick={() => setIsDialogOpen(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button><button type="button" onClick={() => { setIsDialogOpen(false); void startPayment(); }} className="rounded-xl bg-[#173c5c] px-5 py-3 text-sm font-semibold text-white hover:bg-[#12314a]">Confirm and pay</button></div></section></div>}
-    </main>
+          </section>
+          <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">Paystack securely collects your payment details after you select the payment method you prefer.</div>
+          {paymentStatus && <p role="status" className="mt-4 text-sm text-slate-600">{paymentStatus}</p>}
+          {pendingReference && !isConfirming && <button type="button" onClick={() => void confirmPayment(pendingReference)} className="mt-3 text-sm font-semibold text-[#173c5c] underline underline-offset-4">Retry payment confirmation / email receipt</button>}
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-between"><button type="button" onClick={() => window.history.back()} className="inline-flex justify-center rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50">Back</button><button type="button" onClick={() => setIsDialogOpen(true)} disabled={isConfirming} className="inline-flex justify-center rounded-xl bg-[#173c5c] px-6 py-3 text-sm font-semibold text-white shadow-lg hover:bg-[#12314a] disabled:opacity-50">Pay {formatNaira(totalAmount)}</button></div>
+        </div>
+        {isDialogOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 px-4 py-6" onClick={() => setIsDialogOpen(false)}><section role="dialog" aria-modal="true" aria-labelledby="payment-confirmation-title" className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8" onClick={(event) => event.stopPropagation()}><p className="text-xs font-semibold uppercase tracking-[.2em] text-slate-500">Review your order</p><h2 id="payment-confirmation-title" className="mt-2 text-2xl font-semibold text-slate-900">Confirm payment</h2><p className="mt-4 text-sm leading-6 text-slate-600">You have added a total of 1 request to your cart.</p><div className="mt-4 flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-4"><span className="text-sm text-slate-600">Your total bill</span><span className="text-lg font-semibold text-slate-900">{formatNaira(totalAmount)}</span></div><p className="mt-5 text-sm text-slate-700">Do you wish to proceed with payment?</p><div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><button type="button" onClick={() => setIsDialogOpen(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button><button type="button" onClick={() => { setIsDialogOpen(false); void startPayment(); }} className="rounded-xl bg-[#173c5c] px-5 py-3 text-sm font-semibold text-white hover:bg-[#12314a]">Confirm and pay</button></div></section></div>}
+      </main>
     </div>
   );
 }

@@ -50,6 +50,19 @@ export async function ensureAuthSchema() {
   try {
     const sql = getDatabase();
     await sql`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS avatar_url TEXT`;
+    await sql`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS referral_slug TEXT UNIQUE`;
+    await sql`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS settlement_bank_code TEXT`;
+    await sql`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS settlement_bank_name TEXT`;
+    await sql`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS settlement_account_number TEXT`;
+    await sql`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS settlement_account_name TEXT`;
+    await sql`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS paystack_subaccount_code TEXT`;
+    await sql`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS custom_pricing JSONB DEFAULT '{}'::jsonb`;
+
+    await sql`ALTER TABLE transcript_requests ADD COLUMN IF NOT EXISTS admin_id UUID REFERENCES portal_users(id) ON DELETE SET NULL`;
+    await sql`ALTER TABLE transcript_requests ADD COLUMN IF NOT EXISTS platform_fee_kobo INTEGER DEFAULT 0`;
+    await sql`ALTER TABLE transcript_requests ADD COLUMN IF NOT EXISTS admin_payout_kobo INTEGER DEFAULT 0`;
+    await sql`ALTER TABLE transcript_requests ADD COLUMN IF NOT EXISTS paystack_subaccount_code TEXT`;
+    await sql`CREATE INDEX IF NOT EXISTS transcript_requests_admin_created_idx ON transcript_requests (admin_id, created_at DESC)`;
     await sql`
       CREATE TABLE IF NOT EXISTS portal_password_reset_tokens (
         token_hash TEXT PRIMARY KEY,

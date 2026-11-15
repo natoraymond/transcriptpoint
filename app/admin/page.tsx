@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ChangeEvent } from "react";
 import UniversalNavbar from "../components/universal-navbar";
+import AdminAuthModal from "../components/admin-auth-modal";
 
 const navigationItems = [
   "Overview",
@@ -27,6 +28,20 @@ type DashboardRequest = {
   createdAt: string;
   institution?: string;
   yearOfGraduation?: number;
+  monthOfGraduation?: string;
+  matriculationNumber?: string;
+  email?: string;
+  phoneNumber?: string;
+  recipientAddress?: string;
+  receiverEmail?: string;
+  deliveryMethod?: string;
+  dhlCountry?: string;
+  dhlState?: string;
+  amount?: number;
+  adminPayout?: number;
+  platformFee?: number;
+  documentType?: string;
+  attachments?: Array<{ name: string; size: number; type?: string; dataUrl?: string }>;
 };
 type DashboardPayment = {
   id: string;
@@ -114,6 +129,17 @@ export default function AdminDashboardPage() {
   const [passwordNotice, setPasswordNotice] = useState("");
   const [passwordError, setPasswordError] = useState("");
 
+  // Inspect Request Form Modal (Eye view)
+  const [inspectRequest, setInspectRequest] = useState<DashboardRequest | null>(null);
+  const [isAdminAuthModalOpen, setIsAdminAuthModalOpen] = useState(false);
+  const [adminProfileData, setAdminProfileData] = useState<{
+    referralSlug?: string;
+    settlementBankName?: string;
+    settlementAccountNumber?: string;
+    settlementAccountName?: string;
+    paystackSubaccountCode?: string;
+  } | null>(null);
+
   // Users tab state
   const [usersList, setUsersList] = useState<PortalUser[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
@@ -151,10 +177,13 @@ export default function AdminDashboardPage() {
     const loadDashboard = async () => {
       try {
         const response = await fetch("/api/admin/dashboard", { cache: "no-store" });
-        const result = (await response.json()) as DashboardData & { error?: string };
+        const result = (await response.json()) as DashboardData & { adminProfile?: any; error?: string };
         if (!response.ok) throw new Error(result.error || "Unable to load dashboard data");
         if (isMounted) {
           setDashboard(result);
+          if (result.adminProfile) {
+            setAdminProfileData(result.adminProfile);
+          }
           setDashboardError("");
         }
       } catch (error) {
@@ -175,15 +204,16 @@ export default function AdminDashboardPage() {
   }, [activeSection]);
 
   const hasAccess = (permission: string) =>
-    currentRole === "super_admin" || currentRole === "admin" || permissions.includes(permission);
+    currentRole === "super_admin" || permissions.includes(permission);
 
-  // All admins and super admins have full visibility into dashboard sections
+  // Dynamic sidebar sections based on exact granted admin permissions
   const visibleNavigationItems = navigationItems.filter((item) => {
-    if (currentRole === "super_admin" || currentRole === "admin") return true;
+    if (currentRole === "super_admin") return true;
     if (item === "Overview" || item === "Reports") return hasAccess("dashboard.read");
     if (["Requests", "Students", "Institutions"].includes(item)) return hasAccess("requests.read");
     if (item === "Payments") return hasAccess("payments.read");
-    if (item === "Users") return hasAccess("users.read");
+    if (item === "Users") return hasAccess("users.read") || hasAccess("users.update");
+    if (item === "Settings") return true;
     return false;
   });
 
@@ -401,8 +431,49 @@ export default function AdminDashboardPage() {
   const renderSection = () => {
     switch (activeSection) {
       case "Requests":
+        const referralLink = adminProfileData?.referralSlug ? `/r/${adminProfileData.referralSlug}` : null;
         return (
-          <div className="mt-6">
+          <div className="mt-6 space-y-4">
+            {/* Admin Referral Link & Payout Banner */}
+            {referralLink && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                    🔗 Your Unique Student Request URL
+                  </span>
+                  <p className="mt-1 text-xs text-slate-600">
+                    Share this link with your alumni and students. When they apply and make payment, <strong>95%</strong> is remitted to your bank account via Paystack, while <strong>5%</strong> is split to the platform.
+                  </p>
+                  <p className="mt-1 font-mono text-xs font-bold text-emerald-900 break-all">
+                    {typeof window !== "undefined" ? window.location.origin : ""}{referralLink}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof window !== "undefined") {
+                        navigator.clipboard.writeText(`${window.location.origin}${referralLink}`);
+                        alert("Referral link copied to clipboard!");
+                      }
+                    }}
+                    className="rounded-xl bg-white border border-emerald-300 px-3.5 py-2 text-xs font-semibold text-emerald-800 shadow-sm hover:bg-emerald-100 transition"
+                  >
+                    Copy Link
+                  </button>
+                  <a
+                    href={referralLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-xl bg-[#173c5c] px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#12314a] transition"
+                  >
+                    Preview Portal ↗
+                  </a>
+                </div>
+              </div>
+            )}
+
             {/* Mobile card view (visible on xs/sm screens) */}
             <div className="space-y-3 md:hidden">
               {filteredRequests.map((request) => (
@@ -444,21 +515,32 @@ export default function AdminDashboardPage() {
                     </p>
                   </div>
 
-                  <div className="mt-3.5 flex items-center justify-between border-t border-slate-100 pt-3">
-                    <span className="text-xs font-medium text-slate-500">Update status:</span>
-                    <select
-                      aria-label={`Update request ${request.id} status`}
-                      disabled={!hasAccess("requests.update") || updatingRequest === request.id}
-                      value={request.status}
-                      onChange={(event) => void updateRequestStatus(request, event.target.value)}
-                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs disabled:opacity-50"
-                    >
-                      <option value="pending">Pending</option>
-                      <option value="processing">Processing</option>
-                      <option value="completed">Completed</option>
-                      <option value="cancelled">Cancelled</option>
-                    </select>
-                  </div>
+                    <div className="mt-3.5 flex items-center justify-between border-t border-slate-100 pt-3">
+                      <button
+                        type="button"
+                        onClick={() => setInspectRequest(request)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-900"
+                      >
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                        </svg>
+                        <span>View Details</span>
+                      </button>
+
+                      <select
+                        aria-label={`Update request ${request.id} status`}
+                        disabled={!hasAccess("requests.update") || updatingRequest === request.id}
+                        value={request.status}
+                        onChange={(event) => void updateRequestStatus(request, event.target.value)}
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs disabled:opacity-50"
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="processing">Processing</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select>
+                    </div>
                 </div>
               ))}
               {!filteredRequests.length && (
@@ -479,6 +561,7 @@ export default function AdminDashboardPage() {
                     <th className="px-4 py-3">Service</th>
                     <th className="px-4 py-3">Payment</th>
                     <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Action</th>
                     <th className="px-4 py-3">Update status</th>
                   </tr>
                 </thead>
@@ -497,8 +580,28 @@ export default function AdminDashboardPage() {
                         <span className="mt-1 block text-xs text-slate-500">{request.institution}</span>
                       </td>
                       <td className="px-4 py-3">{request.transcriptType ?? "Unknown service"}</td>
-                      <td className="px-4 py-3 capitalize">{request.paymentStatus}</td>
+                      <td className="px-4 py-3">
+                        <span className="font-semibold capitalize">{request.paymentStatus}</span>
+                        {request.adminPayout !== undefined && request.adminPayout > 0 && (
+                          <span className="block text-[11px] text-emerald-700 font-medium">
+                            +₦{Number(request.adminPayout).toLocaleString("en-NG")} (95%)
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-3 capitalize">{request.status}</td>
+                      <td className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() => setInspectRequest(request)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#173c5c] shadow-sm hover:bg-slate-50"
+                        >
+                          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                          </svg>
+                          <span>View Form</span>
+                        </button>
+                      </td>
                       <td className="px-4 py-3">
                         <select
                           aria-label={`Update request ${request.id} status`}
@@ -1435,12 +1538,13 @@ export default function AdminDashboardPage() {
                 + Sign up admin
               </button>
 
-              <Link
-                href="/sign-in?next=%2Fadmin"
+              <button
+                type="button"
+                onClick={() => setIsAdminAuthModalOpen(true)}
                 className="rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-center text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
               >
                 Sign in
-              </Link>
+              </button>
             </div>
           </header>
 
@@ -1837,6 +1941,168 @@ export default function AdminDashboardPage() {
           </section>
         </div>
       )}
+
+      {/* Inspect Alumni / Student Request Modal with Eye View */}
+      {inspectRequest && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-6 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setInspectRequest(null);
+          }}
+        >
+          <div className="relative flex max-h-[92vh] w-full max-w-3xl flex-col rounded-3xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-6 py-4">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">Alumni Transcript Application</h3>
+                <p className="text-xs text-slate-500">Request #{inspectRequest.id} · Submitted {formatDate(inspectRequest.createdAt)}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectRequest(null)}
+                className="rounded-full p-2 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 text-xs sm:text-sm">
+              {/* Student Details */}
+              <div className="rounded-2xl border border-slate-200 p-4">
+                <h4 className="font-bold text-slate-700 uppercase tracking-wider text-xs border-b border-slate-100 pb-2 mb-3">
+                  1. Applicant Details
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Full Name</span>
+                    <span className="font-semibold text-slate-900">{inspectRequest.student}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Matriculation Number</span>
+                    <span className="font-mono font-semibold text-slate-900">{inspectRequest.matriculationNumber || "N/A"}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Email Address</span>
+                    <span className="font-semibold text-slate-900">{inspectRequest.email || "N/A"}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Phone Number</span>
+                    <span className="font-semibold text-slate-900">{inspectRequest.phoneNumber || "N/A"}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Graduation</span>
+                    <span className="font-semibold text-slate-900">
+                      {inspectRequest.monthOfGraduation || ""} {inspectRequest.yearOfGraduation || ""}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Campus</span>
+                    <span className="font-semibold text-slate-900">{inspectRequest.campus}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Delivery & Destination */}
+              <div className="rounded-2xl border border-slate-200 p-4">
+                <h4 className="font-bold text-slate-700 uppercase tracking-wider text-xs border-b border-slate-100 pb-2 mb-3">
+                  2. Destination &amp; Delivery
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="sm:col-span-2">
+                    <span className="text-slate-500 block text-[11px]">Recipient Organization</span>
+                    <span className="font-semibold text-slate-900">{inspectRequest.institution || "N/A"}</span>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-slate-500 block text-[11px]">Address</span>
+                    <span className="font-semibold text-slate-900">{inspectRequest.recipientAddress || "N/A"}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Delivery Method</span>
+                    <span className="font-semibold text-slate-900">
+                      {inspectRequest.deliveryMethod === "dhl" ? `DHL Courier (${inspectRequest.dhlState || ""}, ${inspectRequest.dhlCountry || ""})` : "Email (Electronic)"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Receiver Email</span>
+                    <span className="font-semibold text-slate-900">{inspectRequest.receiverEmail || "N/A"}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Financial Split Breakdown */}
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
+                <h4 className="font-bold text-emerald-900 uppercase tracking-wider text-xs border-b border-emerald-200 pb-2 mb-3">
+                  3. Payment &amp; Paystack Split Details
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Payment Status</span>
+                    <span className="font-bold capitalize text-slate-900">{inspectRequest.paymentStatus}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Total Paid by Student</span>
+                    <span className="font-bold text-slate-900">
+                      ₦{Number(inspectRequest.amount || 0).toLocaleString("en-NG")}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Your 95% Payout</span>
+                    <span className="font-bold text-emerald-700 text-sm">
+                      ₦{Number(inspectRequest.adminPayout || 0).toLocaleString("en-NG")}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Attachments */}
+              {inspectRequest.attachments && inspectRequest.attachments.length > 0 && (
+                <div className="rounded-2xl border border-slate-200 p-4">
+                  <h4 className="font-bold text-slate-700 uppercase tracking-wider text-xs border-b border-slate-100 pb-2 mb-3">
+                    4. Attached Documents ({inspectRequest.attachments.length})
+                  </h4>
+                  <div className="space-y-2">
+                    {inspectRequest.attachments.map((att, idx) => (
+                      <div key={idx} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-2.5 border border-slate-200">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">PDF</span>
+                          <span className="font-medium text-slate-800 truncate text-xs">{att.name}</span>
+                        </div>
+                        {att.dataUrl && (
+                          <a
+                            href={att.dataUrl}
+                            download={att.name}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="shrink-0 text-xs text-blue-700 font-semibold hover:underline"
+                          >
+                            Download
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end border-t border-slate-200 bg-slate-50 px-6 py-3">
+              <button
+                type="button"
+                onClick={() => setInspectRequest(null)}
+                className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                Close View
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Sign In / Sign Out Pop-up Modal */}
+      <AdminAuthModal
+        isOpen={isAdminAuthModalOpen}
+        onClose={() => setIsAdminAuthModalOpen(false)}
+        currentUser={currentUser}
+      />
     </div>
   );
 }

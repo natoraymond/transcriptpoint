@@ -658,15 +658,24 @@ export default function Home() {
     setSubmitError("");
 
     try {
+      const referredAdminId = typeof window !== "undefined" ? sessionStorage.getItem("referred-admin-id") : null;
+      const referredAdminSlug = typeof window !== "undefined" ? sessionStorage.getItem("referred-admin-slug") : null;
+
       const response = await fetch("/api/transcript-requests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...formData, attachments }),
+        body: JSON.stringify({
+          ...formData,
+          adminId: referredAdminId || undefined,
+          adminSlug: referredAdminSlug || undefined,
+          attachments,
+        }),
       });
       const result = (await response.json()) as {
         id?: string;
         dhlDeliveryPriceKobo?: number | null;
         deliveryMethod?: string;
+        paystackSubaccountCode?: string | null;
         error?: string;
       };
 
@@ -682,6 +691,7 @@ export default function Home() {
             ...formData,
             attachments,
             requestId: result.id,
+            paystackSubaccountCode: result.paystackSubaccountCode ?? null,
             dhlDeliveryPriceKobo: result.dhlDeliveryPriceKobo ?? selectedDhlRate?.priceKobo ?? null,
           }),
         );

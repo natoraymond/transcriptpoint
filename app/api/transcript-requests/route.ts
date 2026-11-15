@@ -28,6 +28,8 @@ type TranscriptRequest = Record<(typeof requiredFields)[number], string> & {
   dhlCountry?: string;
   dhlCountryCode?: string;
   dhlState?: string;
+  adminId?: string;
+  adminSlug?: string;
   attachments?: Array<{
     name: string;
     size: number;
@@ -70,7 +72,8 @@ export async function GET(request: Request) {
           dhl_country_code AS "dhlCountryCode", dhl_state AS "dhlState",
           dhl_delivery_price_kobo AS "dhlDeliveryPriceKobo", reference_number AS "referenceNumber",
           receiver_email AS "receiverEmail", status, payment_status AS "paymentStatus",
-          payment_reference AS "paymentReference", attachments, created_at AS "createdAt", user_id AS "userId"
+          payment_reference AS "paymentReference", attachments, created_at AS "createdAt", user_id AS "userId",
+          admin_id AS "adminId", paystack_subaccount_code AS "paystackSubaccountCode"
         FROM transcript_requests
         WHERE id = ${requestId}
         LIMIT 1
@@ -272,6 +275,24 @@ export async function POST(request: Request) {
       dhlDeliveryPriceKobo = rate.priceKobo;
     }
 
+    // Check referred admin context
+    let assignedAdminId: string | null = null;
+    let paystackSubaccountCode: string | null = null;
+
+    if (body.adminId || body.adminSlug) {
+      const adminFilter = body.adminId ? sql`id = ${body.adminId}` : sql`referral_slug = ${body.adminSlug}`;
+      const [adminRow] = await sql`
+        SELECT id, paystack_subaccount_code AS "subaccountCode"
+        FROM portal_users
+        WHERE ${adminFilter} AND role IN ('admin', 'super_admin') AND is_active = TRUE
+        LIMIT 1
+      `;
+      if (adminRow) {
+        assignedAdminId = String(adminRow.id);
+        paystackSubaccountCode = adminRow.subaccountCode ? String(adminRow.subaccountCode) : null;
+      }
+    }
+
     const cleanAttachments = Array.isArray(body.attachments)
       ? body.attachments
           .filter((att) => att && typeof att.name === "string")
@@ -286,6 +307,8 @@ export async function POST(request: Request) {
     const [savedRequest] = await sql`
       INSERT INTO transcript_requests (
         user_id,
+        admin_id,
+        paystack_subaccount_code,
         campus,
         transcript_format,
         mode_of_admission,
@@ -312,6 +335,8 @@ export async function POST(request: Request) {
         attachments
       ) VALUES (
         ${currentUser?.id ?? null},
+        ${assignedAdminId},
+        ${paystackSubaccountCode},
         ${body.campus!.trim()},
         ${body.transcriptFormat!.trim()},
         ${body.modeOfAdmission!.trim()},
@@ -337,7 +362,7 @@ export async function POST(request: Request) {
         ${body.receiverEmail!.trim()},
         ${JSON.stringify(cleanAttachments)}::jsonb
       )
-      RETURNING id, dhl_delivery_price_kobo AS "dhlDeliveryPriceKobo", delivery_method AS "deliveryMethod", dhl_state AS "dhlState", dhl_country AS "dhlCountry"
+      RETURNING id, dhl_delivery_price_kobo AS "dhlDeliveryPriceKobo", delivery_method AS "deliveryMethod", dhl_state AS "dhlState", dhl_country AS "dhlCountry", paystack_subaccount_code AS "paystackSubaccountCode"
     `;
 
     if (currentUser) {

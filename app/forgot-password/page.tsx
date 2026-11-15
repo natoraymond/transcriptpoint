@@ -9,12 +9,15 @@ export default function ForgotPasswordPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [fallbackResetUrl, setFallbackResetUrl] = useState("");
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsSubmitting(true);
     setNotice("");
     setError("");
+    setFallbackResetUrl("");
 
     try {
       const response = await fetch("/api/auth/forgot-password", {
@@ -22,7 +25,7 @@ export default function ForgotPasswordPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
-      const result = (await response.json()) as { message?: string; error?: string };
+      const result = (await response.json()) as { message?: string; error?: string; resetUrl?: string; emailSent?: boolean };
 
       if (!response.ok) {
         throw new Error(result.error || "Unable to send password reset link");
@@ -32,6 +35,9 @@ export default function ForgotPasswordPage() {
         result.message ||
           "If an account exists with that email address, a password reset link has been sent. Check your inbox.",
       );
+      if (result.resetUrl) {
+        setFallbackResetUrl(result.resetUrl);
+      }
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Unable to process request");
     } finally {
@@ -60,6 +66,43 @@ export default function ForgotPasswordPage() {
               <p className="font-semibold">Reset link sent</p>
               <p className="mt-1">{notice}</p>
             </div>
+
+            {fallbackResetUrl && (
+              <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 text-xs text-blue-900 space-y-2">
+                <p className="font-semibold">Direct Reset Link (Environment / Dev Access):</p>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={fallbackResetUrl}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-mono text-[11px] text-slate-800 select-all"
+                    onClick={(e) => (e.target as HTMLInputElement).select()}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof navigator !== "undefined" && navigator.clipboard) {
+                        navigator.clipboard.writeText(fallbackResetUrl);
+                        setCopiedLink(true);
+                        setTimeout(() => setCopiedLink(false), 3000);
+                      }
+                    }}
+                    className={`shrink-0 rounded-xl px-3 py-1.5 font-bold transition text-xs ${
+                      copiedLink ? "bg-emerald-600 text-white" : "bg-blue-600 text-white hover:bg-blue-700"
+                    }`}
+                  >
+                    {copiedLink ? "Copied!" : "Copy"}
+                  </button>
+                </div>
+                <Link
+                  href={fallbackResetUrl}
+                  className="inline-block font-semibold text-blue-700 hover:underline pt-1"
+                >
+                  Click here to reset your password now →
+                </Link>
+              </div>
+            )}
+
             <Link
               href="/sign-in"
               className="inline-block w-full rounded-xl bg-slate-900 py-3 text-center text-sm font-semibold text-white transition hover:bg-slate-800"

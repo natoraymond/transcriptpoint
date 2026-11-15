@@ -62,7 +62,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Email or password is incorrect" }, { status: 401 });
     }
 
-    if (!row.emailVerifiedAt) {
+    if (!row.emailVerifiedAt && row.role !== "admin" && row.role !== "super_admin") {
       return NextResponse.json({
         error: "Please verify ownership of your email address using the 6-digit OTP sent to your email before signing in.",
         requiresOtp: true,

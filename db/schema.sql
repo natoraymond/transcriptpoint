@@ -87,10 +87,14 @@ CREATE TABLE IF NOT EXISTS portal_email_otps (
   email TEXT NOT NULL,
   otp_hash TEXT NOT NULL,
   user_id UUID REFERENCES portal_users(id) ON DELETE CASCADE,
+  purpose TEXT NOT NULL DEFAULT 'email_verify',
   attempts INTEGER NOT NULL DEFAULT 0,
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE portal_email_otps
+  ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'email_verify';
 
 CREATE INDEX IF NOT EXISTS portal_email_otps_email_idx ON portal_email_otps (email, expires_at DESC);
 
@@ -191,6 +195,9 @@ ALTER TABLE transcript_requests
 
 ALTER TABLE transcript_requests
   ADD COLUMN IF NOT EXISTS admin_id UUID REFERENCES portal_users(id) ON DELETE SET NULL;
+
+ALTER TABLE transcript_requests
+  ADD COLUMN IF NOT EXISTS department TEXT;
 
 ALTER TABLE transcript_requests
   ADD COLUMN IF NOT EXISTS platform_fee_kobo INTEGER DEFAULT 0;

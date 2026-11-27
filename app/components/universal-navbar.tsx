@@ -18,11 +18,15 @@ type Props = {
   /** Optional contextual badge (e.g. "Admin Portal", "Personal Workspace") */
   badge?: string;
   /** Custom links to append or highlight in the navbar */
-  extraLinks?: Array<{ label: string; href: string }>;
+  extraLinks?: Array<{ label: string; href?: string; onClick?: () => void }>;
   /** Theme style: "emerald" for public/landing, "slate" for dashboards/admin, "clean" for auth */
   theme?: "emerald" | "slate" | "white";
   /** Explicitly hide user profile and details in navbar */
   hideUser?: boolean;
+  /** Optional action when New Request is clicked */
+  onNewRequestClick?: () => void;
+  /** Optional custom link destination for New Request (e.g. admin referral url /r/[slug]) */
+  newRequestHref?: string;
 };
 
 export default function UniversalNavbar({
@@ -31,6 +35,8 @@ export default function UniversalNavbar({
   extraLinks = [],
   theme = "white",
   hideUser = false,
+  onNewRequestClick,
+  newRequestHref,
 }: Props) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -57,12 +63,14 @@ export default function UniversalNavbar({
     };
   }, [pathname]);
 
-  // Check if we should hide user details (e.g. on /payment, /request, or /dashboard for users)
+  // Check if we should hide user details (e.g. on /payment, /request, /r/[slug], or /dashboard for users)
   const isPaymentPage = pathname === "/payment" || pathname?.startsWith("/payment");
   const isRequestPage = pathname === "/request";
+  const isReferralPage = pathname === "/r" || pathname?.startsWith("/r/");
   const isUserDashboardPage = pathname === "/dashboard";
+  const isAdminPage = pathname === "/admin" || pathname?.startsWith("/admin");
   const isSuperAdmin = user?.role === "super_admin";
-  const shouldHideUser = hideUser || isPaymentPage || (isSuperAdmin && (isRequestPage || isUserDashboardPage));
+  const shouldHideUser = hideUser || isAdminPage || isPaymentPage || isReferralPage || (isSuperAdmin && (isRequestPage || isUserDashboardPage));
   const activeDisplayUser = shouldHideUser ? null : user;
 
   const dashboardHref =
@@ -105,6 +113,7 @@ export default function UniversalNavbar({
   }[theme];
 
   const signInUrl = pathname ? `/sign-in?next=${encodeURIComponent(pathname)}` : "/sign-in";
+  const targetNewRequestHref = newRequestHref || "/request";
 
   return (
     <header className={`sticky top-0 z-40 w-full transition-all ${themeContainerStyles}`}>
@@ -155,17 +164,38 @@ export default function UniversalNavbar({
           <Link href="/" className={navLinkClass("/")}>
             Home
           </Link>
-          <Link href="/request" className={navLinkClass("/request")}>
-            New Request
-          </Link>
+          {onNewRequestClick ? (
+            <button
+              type="button"
+              onClick={onNewRequestClick}
+              className={`${navLinkClass(targetNewRequestHref)} cursor-pointer`}
+            >
+              New Request
+            </button>
+          ) : (
+            <Link href={targetNewRequestHref} className={navLinkClass(targetNewRequestHref)}>
+              New Request
+            </Link>
+          )}
           <Link href="/assistant" className={navLinkClass("/assistant")}>
             Chat with Support
           </Link>
-          {extraLinks.map((link) => (
-            <Link key={link.href} href={link.href} className={navLinkClass(link.href)}>
-              {link.label}
-            </Link>
-          ))}
+          {extraLinks.map((link, idx) =>
+            link.onClick ? (
+              <button
+                key={idx}
+                type="button"
+                onClick={link.onClick}
+                className={`${navLinkClass(link.href || "")} cursor-pointer`}
+              >
+                {link.label}
+              </button>
+            ) : (
+              <Link key={link.href || idx} href={link.href || "#"} className={navLinkClass(link.href || "")}>
+                {link.label}
+              </Link>
+            )
+          )}
         </nav>
 
         {/* Desktop Right Actions (Auth / Dashboard CTA) */}
@@ -186,7 +216,7 @@ export default function UniversalNavbar({
                 <span className="max-w-[120px] truncate">{activeDisplayUser.fullName || getDashboardLabel()}</span>
               </Link>
               <Link
-                href="/request"
+                href={targetNewRequestHref}
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#173d35] px-4 py-2 text-xs font-semibold text-white shadow-md shadow-[#173d35]/20 transition hover:bg-[#22574b]"
               >
                 <span>Request</span>
@@ -201,13 +231,24 @@ export default function UniversalNavbar({
               >
                 Sign in
               </Link>
-              <Link
-                href="/request"
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#173d35] px-4 py-2 text-xs font-semibold text-white shadow-md shadow-[#173d35]/20 transition hover:bg-[#22574b]"
-              >
-                <span>Get started</span>
-                <span aria-hidden="true">↗</span>
-              </Link>
+              {onNewRequestClick ? (
+                <button
+                  type="button"
+                  onClick={onNewRequestClick}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#173d35] px-4 py-2 text-xs font-semibold text-white shadow-md shadow-[#173d35]/20 transition hover:bg-[#22574b] cursor-pointer"
+                >
+                  <span>Get started</span>
+                  <span aria-hidden="true">↗</span>
+                </button>
+              ) : (
+                <Link
+                  href={targetNewRequestHref}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#173d35] px-4 py-2 text-xs font-semibold text-white shadow-md shadow-[#173d35]/20 transition hover:bg-[#22574b]"
+                >
+                  <span>Get started</span>
+                  <span aria-hidden="true">↗</span>
+                </Link>
+              )}
             </div>
           )}
         </div>
@@ -268,15 +309,34 @@ export default function UniversalNavbar({
               <span className="text-xs text-slate-400">→</span>
             </Link>
 
-            <Link href="/request" className={mobileNavLinkClass("/request")}>
-              <span className="flex items-center gap-2.5">
-                <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4 stroke-current" strokeWidth="2">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m3.75 9v6m3-3H9m1.5-12H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
-                </svg>
-                <span>New Transcript Request</span>
-              </span>
-              <span className="text-xs text-slate-400">→</span>
-            </Link>
+            {onNewRequestClick ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onNewRequestClick();
+                }}
+                className={`w-full text-left ${mobileNavLinkClass(targetNewRequestHref)} cursor-pointer`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4 stroke-current" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m3.75 9v6m3-3H9m1.5-12H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
+                  </svg>
+                  <span>New Transcript Request</span>
+                </span>
+                <span className="text-xs text-slate-400">→</span>
+              </button>
+            ) : (
+              <Link href={targetNewRequestHref} onClick={() => setMobileMenuOpen(false)} className={mobileNavLinkClass(targetNewRequestHref)}>
+                <span className="flex items-center gap-2.5">
+                  <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4 stroke-current" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m3.75 9v6m3-3H9m1.5-12H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
+                  </svg>
+                  <span>New Transcript Request</span>
+                </span>
+                <span className="text-xs text-slate-400">→</span>
+              </Link>
+            )}
 
             <Link href="/assistant" className={mobileNavLinkClass("/assistant")}>
               <span className="flex items-center gap-2.5">
@@ -288,12 +348,32 @@ export default function UniversalNavbar({
               <span className="text-xs text-slate-400">→</span>
             </Link>
 
-            {extraLinks.map((link) => (
-              <Link key={link.href} href={link.href} className={mobileNavLinkClass(link.href)}>
-                <span>{link.label}</span>
-                <span className="text-xs text-slate-400">→</span>
-              </Link>
-            ))}
+            {extraLinks.map((link, idx) =>
+              link.onClick ? (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    link.onClick?.();
+                  }}
+                  className={`w-full text-left ${mobileNavLinkClass(link.href || "")} cursor-pointer`}
+                >
+                  <span>{link.label}</span>
+                  <span className="text-xs text-slate-400">→</span>
+                </button>
+              ) : (
+                <Link
+                  key={link.href || idx}
+                  href={link.href || "#"}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={mobileNavLinkClass(link.href || "")}
+                >
+                  <span>{link.label}</span>
+                  <span className="text-xs text-slate-400">→</span>
+                </Link>
+              )
+            )}
 
             <div className="my-2 border-t border-slate-100 pt-2">
               {activeDisplayUser ? (

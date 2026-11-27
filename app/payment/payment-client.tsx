@@ -147,7 +147,21 @@ export default function PaymentClient() {
       .then(async (response) => {
         const result = await response.json() as { options?: TranscriptOption[]; error?: string };
         if (!response.ok || !result.options) throw new Error(result.error || "Unable to load transcript pricing");
-        if (active) setOptions(result.options);
+        if (active) {
+          let customPricing: Record<string, number> = {};
+          try {
+            const raw = sessionStorage.getItem("referred-custom-pricing");
+            if (raw) customPricing = JSON.parse(raw);
+          } catch {}
+
+          const taggedOptions = result.options.map((opt) => {
+            if (customPricing[opt.value] !== undefined && typeof customPricing[opt.value] === "number") {
+              return { ...opt, amount: customPricing[opt.value] };
+            }
+            return opt;
+          });
+          setOptions(taggedOptions);
+        }
       })
       .catch((error: unknown) => setOptionsError(error instanceof Error ? error.message : "Unable to load transcript pricing"));
     return () => { active = false; };

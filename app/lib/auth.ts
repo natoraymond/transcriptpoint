@@ -58,7 +58,15 @@ export async function ensureAuthSchema() {
     await sql`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS paystack_subaccount_code TEXT`;
     await sql`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS custom_pricing JSONB DEFAULT '{}'::jsonb`;
 
+    // Ensure all existing admins have a unique referral slug for their personal request form
+    await sql`
+      UPDATE portal_users
+      SET referral_slug = LOWER(REGEXP_REPLACE(CONCAT(COALESCE(NULLIF(TRIM(full_name), ''), SPLIT_PART(email, '@', 1)), '-', SUBSTRING(id::text, 1, 4)), '[^a-zA-Z0-9]+', '-', 'g'))
+      WHERE role IN ('admin', 'super_admin') AND (referral_slug IS NULL OR referral_slug = '')
+    `;
+
     await sql`ALTER TABLE transcript_requests ADD COLUMN IF NOT EXISTS admin_id UUID REFERENCES portal_users(id) ON DELETE SET NULL`;
+    await sql`ALTER TABLE transcript_requests ADD COLUMN IF NOT EXISTS department TEXT`;
     await sql`ALTER TABLE transcript_requests ADD COLUMN IF NOT EXISTS platform_fee_kobo INTEGER DEFAULT 0`;
     await sql`ALTER TABLE transcript_requests ADD COLUMN IF NOT EXISTS admin_payout_kobo INTEGER DEFAULT 0`;
     await sql`ALTER TABLE transcript_requests ADD COLUMN IF NOT EXISTS paystack_subaccount_code TEXT`;
@@ -77,11 +85,13 @@ export async function ensureAuthSchema() {
         email TEXT NOT NULL,
         otp_hash TEXT NOT NULL,
         user_id UUID REFERENCES portal_users(id) ON DELETE CASCADE,
+        purpose TEXT NOT NULL DEFAULT 'email_verify',
         attempts INTEGER NOT NULL DEFAULT 0,
         expires_at TIMESTAMPTZ NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `;
+    await sql`ALTER TABLE portal_email_otps ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'email_verify'`;
     await sql`CREATE INDEX IF NOT EXISTS portal_email_otps_email_idx ON portal_email_otps (email, expires_at DESC)`;
     schemaEnsured = true;
   } catch (err) {

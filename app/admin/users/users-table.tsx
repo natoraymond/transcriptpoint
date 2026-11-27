@@ -109,21 +109,21 @@ export default function AdminUsers({ canManageUsers }: { canManageUsers: boolean
     );
 
   return (
-    <section className="mt-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex flex-col gap-4 border-b border-slate-200 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+    <section className="mt-5 overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex flex-col gap-3.5 border-b border-slate-200 p-4 sm:px-6 sm:py-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">Registered users</h2>
-          <p className="mt-1 text-sm text-slate-500">
+          <h2 className="text-base sm:text-lg font-semibold text-slate-900">Registered users</h2>
+          <p className="mt-1 text-xs sm:text-sm text-slate-500">
             View portal accounts and create administrator accounts with immediate sign-in access.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
           <input
             type="text"
             placeholder="Search accounts…"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none placeholder:text-slate-500"
+            className="flex-1 sm:flex-initial rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none placeholder:text-slate-500 sm:w-60"
           />
           <button
             type="button"
@@ -132,18 +132,84 @@ export default function AdminUsers({ canManageUsers }: { canManageUsers: boolean
               setNotice("");
               setIsModalOpen(true);
             }}
-            className="rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow transition hover:bg-slate-800"
+            className="rounded-xl bg-slate-900 px-3.5 py-2 sm:py-2.5 text-xs font-semibold text-white shadow transition hover:bg-slate-800 shrink-0"
           >
             + Create Account
           </button>
         </div>
       </div>
 
-      {notice && <p role="status" className="m-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
-      {error && <p role="alert" className="m-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {notice && <p role="status" className="m-4 sm:m-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs sm:text-sm text-emerald-800">{notice}</p>}
+      {error && <p role="alert" className="m-4 sm:m-5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs sm:text-sm text-red-700">{error}</p>}
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[850px] text-left text-sm">
+      {/* Mobile Card List for Small Screens */}
+      <div className="divide-y divide-slate-100 md:hidden">
+        {filteredUsers.map((user) => (
+          <div key={user.id} className="p-4 space-y-3 hover:bg-slate-50/60 transition">
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-slate-900 text-sm truncate">{user.fullName}</p>
+                <p className="text-xs text-slate-500 truncate">{user.email}</p>
+              </div>
+              <span
+                className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold shrink-0 ${
+                  user.role === "super_admin"
+                    ? "bg-purple-100 text-purple-700"
+                    : user.role === "admin"
+                      ? "bg-blue-100 text-blue-700"
+                      : "bg-slate-100 text-slate-700"
+                }`}
+              >
+                {user.role.replaceAll("_", " ")}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 font-semibold ${
+                    user.isActive ? "text-emerald-700" : "text-rose-700"
+                  }`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${user.isActive ? "bg-emerald-600" : "bg-rose-600"}`} />
+                  {user.isActive ? "Active" : "Suspended"}
+                </span>
+                <span className="text-slate-400">·</span>
+                <span className="text-slate-400">{new Date(user.createdAt).toLocaleDateString()}</span>
+              </div>
+
+              {user.role !== "super_admin" && canManageUsers && (
+                <button
+                  type="button"
+                  disabled={updatingId === user.id}
+                  onClick={() => void toggleUser(user)}
+                  className={`rounded-lg px-3 py-1 text-xs font-semibold transition disabled:opacity-50 ${
+                    user.isActive
+                      ? "bg-red-50 text-red-700 hover:bg-red-100"
+                      : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                  }`}
+                >
+                  {updatingId === user.id ? "Saving…" : user.isActive ? "Suspend" : "Restore"}
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+        {!loading && filteredUsers.length === 0 && (
+          <p className="p-8 text-center text-xs sm:text-sm text-slate-500">
+            No accounts found matching your search.
+          </p>
+        )}
+        {loading && (
+          <p className="p-8 text-center text-xs sm:text-sm text-slate-500">
+            Loading users…
+          </p>
+        )}
+      </div>
+
+      {/* Desktop / Tablet Table View */}
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
             <tr>
               <th className="px-5 py-3.5">Name</th>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ChangeEvent } from "react";
 import UniversalNavbar from "../components/universal-navbar";
 import AdminAuthModal from "../components/admin-auth-modal";
+import AdminNewRequestModal from "../components/admin-new-request-modal";
 
 const navigationItems = [
   "Overview",
@@ -30,6 +31,7 @@ type DashboardRequest = {
   yearOfGraduation?: number;
   monthOfGraduation?: string;
   matriculationNumber?: string;
+  department?: string;
   email?: string;
   phoneNumber?: string;
   recipientAddress?: string;
@@ -132,6 +134,7 @@ export default function AdminDashboardPage() {
   // Inspect Request Form Modal (Eye view)
   const [inspectRequest, setInspectRequest] = useState<DashboardRequest | null>(null);
   const [isAdminAuthModalOpen, setIsAdminAuthModalOpen] = useState(false);
+  const [isNewRequestModalOpen, setIsNewRequestModalOpen] = useState(false);
   const [adminProfileData, setAdminProfileData] = useState<{
     referralSlug?: string;
     settlementBankName?: string;
@@ -172,7 +175,7 @@ export default function AdminDashboardPage() {
           setPermissions(result.user.permissions ?? []);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     const loadDashboard = async () => {
       try {
@@ -264,7 +267,7 @@ export default function AdminDashboardPage() {
 
       setCreateAccountNotice(
         result.message ||
-          `${newAccountRole === "admin" ? "Administrator" : "User"} account created successfully with immediate login access! An email notification has been dispatched.`,
+        `${newAccountRole === "admin" ? "Administrator" : "User"} account created successfully with immediate login access! An email notification has been dispatched.`,
       );
       setNewAccountName("");
       setNewAccountEmail("");
@@ -406,11 +409,11 @@ export default function AdminDashboardPage() {
 
   const initials = currentUser?.fullName
     ? currentUser.fullName
-        .split(" ")
-        .map((p) => p[0])
-        .join("")
-        .slice(0, 2)
-        .toUpperCase()
+      .split(" ")
+      .map((p) => p[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase()
     : "AD";
 
   const filteredRequests = (dashboard?.requests ?? []).filter((request) =>
@@ -484,15 +487,14 @@ export default function AdminDashboardPage() {
                       <p className="mt-0.5 text-xs text-slate-500">{formatDate(request.createdAt)}</p>
                     </div>
                     <span
-                      className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ${
-                        request.status === "completed"
+                      className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ${request.status === "completed"
                           ? "bg-emerald-100 text-emerald-700"
                           : request.status === "processing"
                             ? "bg-amber-100 text-amber-700"
                             : request.status === "cancelled"
                               ? "bg-rose-100 text-rose-700"
                               : "bg-sky-100 text-sky-700"
-                      }`}
+                        }`}
                     >
                       {request.status}
                     </span>
@@ -515,32 +517,32 @@ export default function AdminDashboardPage() {
                     </p>
                   </div>
 
-                    <div className="mt-3.5 flex items-center justify-between border-t border-slate-100 pt-3">
-                      <button
-                        type="button"
-                        onClick={() => setInspectRequest(request)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-900"
-                      >
-                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                        </svg>
-                        <span>View Details</span>
-                      </button>
+                  <div className="mt-3.5 flex items-center justify-between border-t border-slate-100 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setInspectRequest(request)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-900"
+                    >
+                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                      </svg>
+                      <span>View Details</span>
+                    </button>
 
-                      <select
-                        aria-label={`Update request ${request.id} status`}
-                        disabled={!hasAccess("requests.update") || updatingRequest === request.id}
-                        value={request.status}
-                        onChange={(event) => void updateRequestStatus(request, event.target.value)}
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs disabled:opacity-50"
-                      >
-                        <option value="pending">Pending</option>
-                        <option value="processing">Processing</option>
-                        <option value="completed">Completed</option>
-                        <option value="cancelled">Cancelled</option>
-                      </select>
-                    </div>
+                    <select
+                      aria-label={`Update request ${request.id} status`}
+                      disabled={!hasAccess("requests.update") || updatingRequest === request.id}
+                      value={request.status}
+                      onChange={(event) => void updateRequestStatus(request, event.target.value)}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs disabled:opacity-50"
+                    >
+                      <option value="pending">Pending</option>
+                      <option value="processing">Processing</option>
+                      <option value="completed">Completed</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                  </div>
                 </div>
               ))}
               {!filteredRequests.length && (
@@ -695,13 +697,12 @@ export default function AdminDashboardPage() {
                       <p className="font-mono text-xs text-slate-500">{payment.reference}</p>
                     </div>
                     <span
-                      className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
-                        payment.status === "paid"
+                      className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${payment.status === "paid"
                           ? "bg-emerald-100 text-emerald-700"
                           : payment.status === "processing"
                             ? "bg-sky-100 text-sky-700"
                             : "bg-amber-100 text-amber-700"
-                      }`}
+                        }`}
                     >
                       {payment.status}
                     </span>
@@ -740,13 +741,12 @@ export default function AdminDashboardPage() {
                       <td className="px-4 py-3 capitalize">{payment.method}</td>
                       <td className="px-4 py-3">
                         <span
-                          className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
-                            payment.status === "paid"
+                          className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${payment.status === "paid"
                               ? "bg-emerald-100 text-emerald-700"
                               : payment.status === "processing"
                                 ? "bg-sky-100 text-sky-700"
                                 : "bg-amber-100 text-amber-700"
-                          }`}
+                            }`}
                         >
                           <span className="capitalize">{payment.status}</span>
                         </span>
@@ -817,13 +817,12 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
                     <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${
-                        u.role === "super_admin"
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${u.role === "super_admin"
                           ? "bg-purple-100 text-purple-700"
                           : u.role === "admin"
                             ? "bg-blue-100 text-blue-700"
                             : "bg-slate-200 text-slate-700"
-                      }`}
+                        }`}
                     >
                       {u.role.replaceAll("_", " ")}
                     </span>
@@ -860,13 +859,12 @@ export default function AdminDashboardPage() {
                         <td className="px-4 py-3 text-slate-600">{u.email}</td>
                         <td className="px-4 py-3">
                           <span
-                            className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${
-                              u.role === "super_admin"
+                            className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${u.role === "super_admin"
                                 ? "bg-purple-100 text-purple-700"
                                 : u.role === "admin"
                                   ? "bg-blue-100 text-blue-700"
                                   : "bg-slate-100 text-slate-700"
-                            }`}
+                              }`}
                           >
                             {u.role.replaceAll("_", " ")}
                           </span>
@@ -1159,15 +1157,14 @@ export default function AdminDashboardPage() {
                       <div className="flex items-center justify-between">
                         <span className="font-semibold text-slate-900">#{request.id}</span>
                         <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${
-                            request.status === "completed"
+                          className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${request.status === "completed"
                               ? "bg-emerald-100 text-emerald-700"
                               : request.status === "processing"
                                 ? "bg-amber-100 text-amber-700"
                                 : request.status === "cancelled"
                                   ? "bg-rose-100 text-rose-700"
                                   : "bg-sky-100 text-sky-700"
-                          }`}
+                            }`}
                         >
                           {request.status}
                         </span>
@@ -1205,15 +1202,14 @@ export default function AdminDashboardPage() {
                           <td className="px-4 py-3 text-slate-600">{request.transcriptType ?? "—"}</td>
                           <td className="px-4 py-3">
                             <span
-                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
-                                request.status === "completed"
+                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${request.status === "completed"
                                   ? "bg-emerald-100 text-emerald-700"
                                   : request.status === "processing"
                                     ? "bg-amber-100 text-amber-700"
                                     : request.status === "cancelled"
                                       ? "bg-rose-100 text-rose-700"
                                       : "bg-sky-100 text-sky-700"
-                              }`}
+                                }`}
                             >
                               <span className="capitalize">{request.status}</span>
                             </span>
@@ -1326,11 +1322,10 @@ export default function AdminDashboardPage() {
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400"
                       style={{
-                        width: `${
-                          dashboard?.stats.totalRequests
+                        width: `${dashboard?.stats.totalRequests
                             ? (dashboard.stats.completedRequests / dashboard.stats.totalRequests) * 100
                             : 0
-                        }%`,
+                          }%`,
                       }}
                     />
                   </div>
@@ -1342,33 +1337,36 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const adminReferralUrl = adminProfileData?.referralSlug ? `/r/${adminProfileData.referralSlug}` : "/request";
+
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900">
       <UniversalNavbar
         pageTitle="Admin Console"
         badge="Staff"
         theme="slate"
+        hideUser={true}
+        newRequestHref={adminReferralUrl}
         extraLinks={[
           { label: "Dashboard", href: "/admin" },
           { label: "User Directory", href: "/admin/users" },
-          { label: "New Request", href: "/request" },
+          { label: "New Request", href: adminReferralUrl },
         ]}
       />
-      <div className="mx-auto flex max-w-[1600px] flex-col gap-4 p-4 lg:flex-row lg:gap-6 lg:p-6">
+      <div className="mx-auto flex max-w-[1600px] w-full min-w-0 flex-col gap-4 p-3 sm:p-4 lg:flex-row lg:gap-6 lg:p-6">
         {/* Mobile Navigation bar with sticky scrolling and support button */}
-        <div className="flex items-center gap-2 lg:hidden">
+        <div className="flex items-center gap-2 lg:hidden w-full min-w-0">
           <nav
             aria-label="Admin dashboard navigation"
-            className="flex flex-1 items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-800 bg-[#0f172a] p-1.5 scrollbar-none shadow-md"
+            className="flex flex-1 items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-800 bg-[#0f172a] p-1.5 scrollbar-none shadow-md min-w-0"
           >
             {visibleNavigationItems.map((item) => (
               <button
                 key={item}
                 type="button"
                 onClick={() => setActiveSection(item)}
-                className={`shrink-0 rounded-xl px-3 py-2 text-xs font-semibold transition ${
-                  activeSection === item ? "bg-white/20 text-white shadow" : "text-slate-300 hover:bg-white/10"
-                }`}
+                className={`shrink-0 rounded-xl px-3 py-2 text-xs font-semibold transition ${activeSection === item ? "bg-white/20 text-white shadow" : "text-slate-300 hover:bg-white/10"
+                  }`}
               >
                 {item}
               </button>
@@ -1403,11 +1401,10 @@ export default function AdminDashboardPage() {
                 key={item}
                 type="button"
                 onClick={() => setActiveSection(item)}
-                className={`flex w-full items-center justify-between rounded-2xl px-3 py-3 text-left text-sm transition ${
-                  activeSection === item
+                className={`flex w-full items-center justify-between rounded-2xl px-3 py-3 text-left text-sm transition ${activeSection === item
                     ? "bg-white/10 font-semibold text-white"
                     : "text-slate-300 hover:bg-white/5 hover:text-white"
-                }`}
+                  }`}
               >
                 <span>{item}</span>
                 {item === "Overview" ? (
@@ -1440,20 +1437,12 @@ export default function AdminDashboardPage() {
           {/* Admin Profile Area in Sidebar */}
           <div className="mt-auto rounded-3xl border border-slate-700 bg-slate-900/80 p-4">
             <div className="flex items-center gap-3">
-              {currentUser?.avatarUrl ? (
-                <img
-                  src={currentUser.avatarUrl}
-                  alt={currentUser.fullName}
-                  className="h-10 w-10 rounded-full border border-slate-600 object-cover shadow"
-                />
-              ) : (
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white shadow">
-                  {initials}
-                </span>
-              )}
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-600 text-xs font-bold text-white shadow">
+                TP
+              </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold text-white">{currentUser?.fullName || "Administrator"}</p>
-                <p className="truncate text-[10px] text-slate-400">{currentUser?.email}</p>
+                <p className="truncate text-xs font-semibold text-white">Administrator</p>
+                <p className="truncate text-[10px] text-slate-400 capitalize">{currentRole.replaceAll("_", " ")} Workspace</p>
               </div>
             </div>
             <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-2.5">
@@ -1468,7 +1457,7 @@ export default function AdminDashboardPage() {
                 }}
                 className="text-[11px] font-medium text-cyan-300 transition hover:text-cyan-200"
               >
-                Edit Photo &amp; Password
+                Change Password
               </button>
               <Link href="/sign-in" className="text-[11px] text-slate-400 hover:text-white">
                 Switch
@@ -1477,20 +1466,20 @@ export default function AdminDashboardPage() {
           </div>
         </aside>
 
-        <main className="flex-1 rounded-[28px] border border-slate-200 bg-white/70 p-4 shadow-[0_18px_50px_rgba(15,23,42,0.08)] backdrop-blur-sm sm:p-6">
-          <header className="flex flex-col gap-4 border-b border-slate-200 pb-5 md:flex-row md:items-center md:justify-between">
+        <main className="flex-1 min-w-0 w-full rounded-2xl sm:rounded-[28px] border border-slate-200 bg-white/70 p-3.5 sm:p-6 shadow-[0_18px_50px_rgba(15,23,42,0.08)] backdrop-blur-sm">
+          <header className="flex flex-col gap-3.5 border-b border-slate-200 pb-4 sm:pb-5 md:flex-row md:items-center md:justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
+              <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">
                 {sectionMeta[activeSection].subheading}
               </p>
-              <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
+              <h2 className="mt-1 sm:mt-2 text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">
                 {sectionMeta[activeSection].heading}
               </h2>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-              <label className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-100 px-3 py-2 text-sm text-slate-500">
-                <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4 stroke-current">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <label className="flex flex-1 sm:flex-initial items-center gap-2 rounded-2xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs sm:text-sm text-slate-500 min-w-0">
+                <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4 shrink-0 stroke-current">
                   <circle cx="11" cy="11" r="6" strokeWidth="1.8" />
                   <path d="M16 16L21 21" strokeWidth="1.8" strokeLinecap="round" />
                 </svg>
@@ -1500,11 +1489,11 @@ export default function AdminDashboardPage() {
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
                   placeholder="Search requests, people…"
-                  className="w-32 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-500 sm:w-44"
+                  className="w-full sm:w-44 bg-transparent text-xs sm:text-sm text-slate-800 outline-none placeholder:text-slate-500"
                 />
               </label>
 
-              {/* Profile Avatar / Settings Button */}
+              {/* Settings Button */}
               <button
                 type="button"
                 onClick={() => {
@@ -1514,16 +1503,10 @@ export default function AdminDashboardPage() {
                   setPasswordError("");
                   setIsProfileModalOpen(true);
                 }}
-                className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
+                className="flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
               >
-                {currentUser?.avatarUrl ? (
-                  <img src={currentUser.avatarUrl} alt="" className="h-5 w-5 rounded-full object-cover" />
-                ) : (
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[9px] text-white">
-                    {initials}
-                  </span>
-                )}
-                <span>Profile &amp; Photo</span>
+                <span>⚙️</span>
+                <span className="hidden xs:inline">Settings</span>
               </button>
 
               <button
@@ -1533,15 +1516,15 @@ export default function AdminDashboardPage() {
                   setCreateAccountError("");
                   setIsCreateAccountOpen(true);
                 }}
-                className="rounded-2xl bg-slate-900 px-3.5 py-2.5 text-center text-xs font-semibold text-white shadow-lg shadow-slate-900/10 transition hover:bg-slate-800"
+                className="rounded-2xl bg-slate-900 px-3 sm:px-3.5 py-2 sm:py-2.5 text-center text-xs font-semibold text-white shadow-lg shadow-slate-900/10 transition hover:bg-slate-800"
               >
-                + Sign up admin
+                + Admin
               </button>
 
               <button
                 type="button"
                 onClick={() => setIsAdminAuthModalOpen(true)}
-                className="rounded-2xl border border-slate-200 bg-white px-3.5 py-2.5 text-center text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
+                className="rounded-2xl border border-slate-200 bg-white px-3 sm:px-3.5 py-2 sm:py-2.5 text-center text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
               >
                 Sign in
               </button>
@@ -1780,22 +1763,20 @@ export default function AdminDashboardPage() {
                   <button
                     type="button"
                     onClick={() => setNewAccountRole("admin")}
-                    className={`rounded-xl border p-2.5 text-center text-xs font-semibold transition ${
-                      newAccountRole === "admin"
+                    className={`rounded-xl border p-2.5 text-center text-xs font-semibold transition ${newAccountRole === "admin"
                         ? "border-slate-900 bg-slate-900 text-white"
                         : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                    }`}
+                      }`}
                   >
                     Administrator
                   </button>
                   <button
                     type="button"
                     onClick={() => setNewAccountRole("user")}
-                    className={`rounded-xl border p-2.5 text-center text-xs font-semibold transition ${
-                      newAccountRole === "user"
+                    className={`rounded-xl border p-2.5 text-center text-xs font-semibold transition ${newAccountRole === "user"
                         ? "border-blue-600 bg-blue-50 text-blue-900"
                         : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                    }`}
+                      }`}
                   >
                     Standard User
                   </button>
@@ -1988,6 +1969,12 @@ export default function AdminDashboardPage() {
                     <span className="text-slate-500 block text-[11px]">Phone Number</span>
                     <span className="font-semibold text-slate-900">{inspectRequest.phoneNumber || "N/A"}</span>
                   </div>
+                  {inspectRequest.department && (
+                    <div>
+                      <span className="text-slate-500 block text-[11px]">Department</span>
+                      <span className="font-semibold text-slate-900">{inspectRequest.department}</span>
+                    </div>
+                  )}
                   <div>
                     <span className="text-slate-500 block text-[11px]">Graduation</span>
                     <span className="font-semibold text-slate-900">
@@ -2102,6 +2089,13 @@ export default function AdminDashboardPage() {
         isOpen={isAdminAuthModalOpen}
         onClose={() => setIsAdminAuthModalOpen(false)}
         currentUser={currentUser}
+      />
+
+      {/* Admin New Transcript Request Form Modal */}
+      <AdminNewRequestModal
+        isOpen={isNewRequestModalOpen}
+        onClose={() => setIsNewRequestModalOpen(false)}
+        adminId={currentUser?.id}
       />
     </div>
   );

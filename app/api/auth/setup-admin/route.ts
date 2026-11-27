@@ -48,6 +48,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const token = typeof body.token === "string" ? body.token.trim() : "";
+    const otp = typeof body.otp === "string" ? body.otp.trim() : "";
     const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
     const phoneNumber = typeof body.phoneNumber === "string" ? body.phoneNumber.trim() : "";
     const password = typeof body.password === "string" ? body.password : "";
@@ -60,6 +61,9 @@ export async function POST(request: Request) {
 
     if (!/^[a-f0-9]{64}$/i.test(token)) {
       return NextResponse.json({ error: "Invalid or expired setup token" }, { status: 400 });
+    }
+    if (otp && !/^\d{6}$/.test(otp)) {
+      return NextResponse.json({ error: "Please enter a valid 6-digit verification OTP code" }, { status: 400 });
     }
     if (!fullName || fullName.length < 2 || fullName.length > 120) {
       return NextResponse.json({ error: "Please enter your full name (2 - 120 characters)" }, { status: 400 });
@@ -88,6 +92,32 @@ export async function POST(request: Request) {
 
     const userId = String(tokenRow.userId);
     const email = String(tokenRow.email);
+
+    // If an OTP code was entered or exists for this user, verify it
+    if (otp) {
+      const otpHash = createHash("sha256").update(otp).digest("hex");
+      const [otpRecord] = await sql`
+        SELECT id, otp_hash AS "otpHash", expires_at AS "expiresAt", attempts
+        FROM portal_email_otps
+        WHERE email = ${email}
+        ORDER BY expires_at DESC
+        LIMIT 1
+      `;
+      if (otpRecord) {
+        if (new Date(String(otpRecord.expiresAt)).getTime() <= Date.now()) {
+          return NextResponse.json({ error: "The 6-digit OTP code has expired. Please contact Super Admin to resend your invite." }, { status: 400 });
+        }
+        if (Number(otpRecord.attempts) >= 5) {
+          return NextResponse.json({ error: "Too many failed OTP attempts. Please contact Super Admin to resend your invite." }, { status: 429 });
+        }
+        if (otpRecord.otpHash !== otpHash) {
+          await sql`UPDATE portal_email_otps SET attempts = attempts + 1 WHERE id = ${otpRecord.id}`;
+          return NextResponse.json({ error: "Incorrect 6-digit OTP verification code. Please check your invitation email." }, { status: 400 });
+        }
+        // Invalidate OTP on match
+        await sql`DELETE FROM portal_email_otps WHERE email = ${email}`;
+      }
+    }
 
     // Optional Paystack subaccount creation if bank details provided
     let subaccountCode: string | null = null;

@@ -115,9 +115,21 @@ export async function POST(request: Request) {
       const isElevatedRole = finalRole === "admin" || finalRole === "super_admin";
       const permissions = isElevatedRole ? [...defaultAdminPermissions] : [];
 
+      // Generate unique referral slug for admin or super_admin
+      let referralSlug: string | null = null;
+      if (finalRole === "admin" || finalRole === "super_admin") {
+        let baseSlug = (fullName || email.split("@")[0] || "admin")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "");
+        if (!baseSlug) baseSlug = "admin";
+        const randomSuffix = Math.random().toString(36).substring(2, 6);
+        referralSlug = `${baseSlug}-${randomSuffix}`;
+      }
+
       // Require email OTP verification: email_verified_at is NULL initially
       const [user] = await sql`
-        INSERT INTO portal_users (email, password_hash, full_name, role, permissions, is_active, email_verified_at)
+        INSERT INTO portal_users (email, password_hash, full_name, role, permissions, is_active, email_verified_at, referral_slug)
         VALUES (
           ${email},
           ${passwordHash},
@@ -125,7 +137,8 @@ export async function POST(request: Request) {
           ${finalRole},
           ${JSON.stringify(permissions)}::jsonb,
           TRUE,
-          NULL
+          NULL,
+          ${referralSlug}
         )
         ON CONFLICT (email) DO NOTHING
         RETURNING id

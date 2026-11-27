@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ChangeEvent } from "react";
 import AccountControls from "./account-controls";
 import UniversalNavbar from "./universal-navbar";
+import AdminNewRequestModal from "./admin-new-request-modal";
 
 const permissionOptions = [
   { id: "dashboard.read", label: "Dashboard" },
@@ -27,6 +28,7 @@ type PortalUser = {
   settlementAccountNumber?: string | null;
   settlementAccountName?: string | null;
   paystackSubaccountCode?: string | null;
+  customPricing?: Record<string, number> | null;
   referredRequestsCount?: number;
   adminRevenuePaid?: number;
   platformCommissionPaid?: number;
@@ -138,15 +140,27 @@ export default function SuperAdminDashboard({
 
   // Invite dispatching & link fallback modal
   const [invitingId, setInvitingId] = useState("");
-  const [inviteModalData, setInviteModalData] = useState<{ email: string; setupUrl: string; uniquePortalUrl?: string } | null>(null);
+  const [inviteModalData, setInviteModalData] = useState<{
+    email: string;
+    otpCode?: string;
+    setupUrl: string;
+    uniquePortalUrl?: string;
+    emailSent?: boolean;
+    emailDeliveryError?: string | null;
+  } | null>(null);
   const [copiedInviteLink, setCopiedInviteLink] = useState(false);
   const [copiedPortalModalLink, setCopiedPortalModalLink] = useState(false);
+  const [copiedOtpCode, setCopiedOtpCode] = useState(false);
+  const [isRefreshingUsers, setIsRefreshingUsers] = useState(false);
 
   // Edit User Modal State
   const [editingUser, setEditingUser] = useState<PortalUser | null>(null);
   const [editFullName, setEditFullName] = useState("");
   const [editPhoneNumber, setEditPhoneNumber] = useState("");
   const [editReferralSlug, setEditReferralSlug] = useState("");
+  const [editNewPassword, setEditNewPassword] = useState("");
+  const [editConfirmPassword, setEditConfirmPassword] = useState("");
+  const [editCustomPricing, setEditCustomPricing] = useState<Record<string, number>>({});
   const [updatingUser, setUpdatingUser] = useState(false);
 
   // Delete User Confirmation Modal State
@@ -155,6 +169,10 @@ export default function SuperAdminDashboard({
 
   // Copied Referral Link toast state
   const [copiedSlugId, setCopiedSlugId] = useState("");
+
+  // New Request Form Modal state
+  const [requestModalAdmin, setRequestModalAdmin] = useState<PortalUser | null>(null);
+  const [isSuperAdminNewRequestOpen, setIsSuperAdminNewRequestOpen] = useState(false);
 
   const loadUsers = useCallback(async () => {
     setError("");
@@ -292,17 +310,32 @@ export default function SuperAdminDashboard({
           permissions: newRole === "admin" ? defaultAdminPermissions : [],
         }),
       });
-      const result = (await response.json()) as { error?: string; message?: string; user?: { invited?: boolean; setupUrl?: string } };
+      const result = (await response.json()) as {
+        error?: string;
+        message?: string;
+        user?: {
+          invited?: boolean;
+          setupUrl?: string;
+          otpCode?: string;
+          uniquePortalUrl?: string;
+          emailSent?: boolean;
+          emailDeliveryError?: string | null;
+        };
+      };
       if (!response.ok) throw new Error(result.error || "Unable to create account");
+      const createdEmail = email;
       setEmail("");
       setName("");
       setPassword("");
       const wasInvited = result.user?.invited;
       if (result.user?.setupUrl) {
         setInviteModalData({
-          email,
+          email: createdEmail,
+          otpCode: result.user.otpCode,
           setupUrl: result.user.setupUrl,
-          uniquePortalUrl: (result.user as { uniquePortalUrl?: string }).uniquePortalUrl,
+          uniquePortalUrl: result.user.uniquePortalUrl,
+          emailSent: result.user.emailSent,
+          emailDeliveryError: result.user.emailDeliveryError,
         });
       }
       setNotice(
@@ -330,15 +363,26 @@ export default function SuperAdminDashboard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "send_invite", userId: user.id }),
       });
-      const result = (await response.json()) as { error?: string; message?: string; setupUrl?: string; uniquePortalUrl?: string; emailSent?: boolean };
+      const result = (await response.json()) as {
+        error?: string;
+        message?: string;
+        otpCode?: string;
+        setupUrl?: string;
+        uniquePortalUrl?: string;
+        emailSent?: boolean;
+        emailDeliveryError?: string | null;
+      };
       if (!response.ok) throw new Error(result.error || "Unable to send password invite");
 
       setNotice(result.message || `Password setup invitation sent to ${user.email}.`);
       if (result.setupUrl) {
         setInviteModalData({
           email: user.email,
+          otpCode: result.otpCode,
           setupUrl: result.setupUrl,
           uniquePortalUrl: result.uniquePortalUrl,
+          emailSent: result.emailSent,
+          emailDeliveryError: result.emailDeliveryError,
         });
       }
     } catch (inviteErr) {
@@ -353,6 +397,9 @@ export default function SuperAdminDashboard({
     setEditFullName(user.fullName || "");
     setEditPhoneNumber(user.phoneNumber || "");
     setEditReferralSlug(user.referralSlug || "");
+    setEditNewPassword("");
+    setEditConfirmPassword("");
+    setEditCustomPricing(user.customPricing ? { ...user.customPricing } : {});
     setError("");
     setNotice("");
   };
@@ -360,6 +407,18 @@ export default function SuperAdminDashboard({
   const handleUpdateUser = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!editingUser) return;
+
+    if (editNewPassword) {
+      if (editNewPassword.length < 9) {
+        setError("New password must contain at least 9 characters.");
+        return;
+      }
+      if (editNewPassword !== editConfirmPassword) {
+        setError("Passwords do not match.");
+        return;
+      }
+    }
+
     setUpdatingUser(true);
     setError("");
     setNotice("");
@@ -372,12 +431,18 @@ export default function SuperAdminDashboard({
           fullName: editFullName.trim(),
           phoneNumber: editPhoneNumber.trim(),
           referralSlug: editReferralSlug.trim() || undefined,
+          customPricing: editingUser.role === "admin" ? editCustomPricing : undefined,
+          newPassword: editNewPassword ? editNewPassword : undefined,
         }),
       });
-      const result = (await response.json()) as { error?: string };
+      const result = (await response.json()) as { error?: string; passwordUpdated?: boolean };
       if (!response.ok) throw new Error(result.error || "Unable to update account details");
 
-      setNotice(`Updated account details for ${editingUser.email}.`);
+      setNotice(
+        result.passwordUpdated
+          ? `Updated details and changed password for ${editingUser.email}.`
+          : `Updated account details for ${editingUser.email}.`
+      );
       setEditingUser(null);
       await loadUsers();
       await loadMonitoring();
@@ -510,14 +575,16 @@ export default function SuperAdminDashboard({
     : "SA";
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-100 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-slate-100 text-slate-900" suppressHydrationWarning>
       <UniversalNavbar
         pageTitle="System Control"
         badge="Super Admin"
         theme="slate"
+        onNewRequestClick={() => setIsSuperAdminNewRequestOpen(true)}
         extraLinks={[
           { label: "Admin Console", href: "/admin" },
           { label: "User Directory", href: "/admin/users" },
+          { label: "New Request", href: "/request", onClick: () => setIsSuperAdminNewRequestOpen(true) },
         ]}
       />
       <main className="flex-1 px-4 py-6 sm:px-8">
@@ -754,18 +821,18 @@ export default function SuperAdminDashboard({
                         <td className="px-3 py-3.5 whitespace-nowrap">
                           <span
                             className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider ${req.paymentStatus === "paid"
-                                ? "bg-emerald-100 text-emerald-800"
-                                : req.paymentStatus === "pending"
-                                  ? "bg-amber-100 text-amber-800"
-                                  : "bg-rose-100 text-rose-800"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : req.paymentStatus === "pending"
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-rose-100 text-rose-800"
                               }`}
                           >
                             <span
                               className={`h-1.5 w-1.5 rounded-full ${req.paymentStatus === "paid"
-                                  ? "bg-emerald-600"
-                                  : req.paymentStatus === "pending"
-                                    ? "bg-amber-600"
-                                    : "bg-rose-600"
+                                ? "bg-emerald-600"
+                                : req.paymentStatus === "pending"
+                                  ? "bg-amber-600"
+                                  : "bg-rose-600"
                                 }`}
                             />
                             {req.paymentStatus}
@@ -857,18 +924,18 @@ export default function SuperAdminDashboard({
 
                       <span
                         className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 sm:px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${req.paymentStatus === "paid"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : req.paymentStatus === "pending"
-                              ? "bg-amber-100 text-amber-800"
-                              : "bg-rose-100 text-rose-800"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : req.paymentStatus === "pending"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-rose-100 text-rose-800"
                           }`}
                       >
                         <span
                           className={`h-1.5 w-1.5 rounded-full ${req.paymentStatus === "paid"
-                              ? "bg-emerald-600"
-                              : req.paymentStatus === "pending"
-                                ? "bg-amber-600"
-                                : "bg-rose-600"
+                            ? "bg-emerald-600"
+                            : req.paymentStatus === "pending"
+                              ? "bg-amber-600"
+                              : "bg-rose-600"
                             }`}
                         />
                         {req.paymentStatus}
@@ -1057,14 +1124,37 @@ export default function SuperAdminDashboard({
                 />
                 <button
                   type="button"
-                  onClick={() =>
-                    void Promise.all([loadUsers(), loadMonitoring()]).catch((e: unknown) =>
-                      setError(e instanceof Error ? e.message : "Unable to refresh"),
-                    )
-                  }
-                  className="shrink-0 rounded-xl border border-slate-300 px-3.5 py-2 sm:py-1.5 text-xs sm:text-sm font-semibold hover:bg-slate-50"
+                  disabled={isRefreshingUsers}
+                  onClick={async () => {
+                    setIsRefreshingUsers(true);
+                    setError("");
+                    try {
+                      await Promise.all([loadUsers(), loadMonitoring()]);
+                      setNotice("Users and permissions refreshed.");
+                    } catch (e: unknown) {
+                      setError(e instanceof Error ? e.message : "Unable to refresh users");
+                    } finally {
+                      setIsRefreshingUsers(false);
+                    }
+                  }}
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 sm:py-1.5 text-xs sm:text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition active:scale-95 disabled:opacity-60"
+                  title="Reload users and permission table"
                 >
-                  Refresh
+                  <svg
+                    className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${isRefreshingUsers ? "animate-spin text-blue-600" : "text-slate-500"}`}
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    strokeWidth={2.2}
+                    stroke="currentColor"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"
+                    />
+                  </svg>
+                  <span>{isRefreshingUsers ? "Refreshing…" : "Refresh"}</span>
                 </button>
               </div>
             </div>
@@ -1106,8 +1196,8 @@ export default function SuperAdminDashboard({
                                 }
                               }}
                               className={`text-[10px] font-bold px-1.5 py-0.5 rounded transition ${copiedSlugId === user.id
-                                  ? "bg-emerald-600 text-white"
-                                  : "bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200"
+                                ? "bg-emerald-600 text-white"
+                                : "bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200"
                                 }`}
                             >
                               {copiedSlugId === user.id ? "Copied! ✓" : "Copy URL"}
@@ -1186,16 +1276,27 @@ export default function SuperAdminDashboard({
                       <span>Joined: {new Date(user.createdAt).toLocaleDateString()}</span>
                       <div className="flex items-center gap-2">
                         {user.role === "admin" && (
-                          <button
-                            type="button"
-                            disabled={viewingAsAdminId === user.id}
-                            onClick={() => void viewAsAdmin(user)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-100"
-                            title="Open and view admin dashboard"
-                          >
-                            <span>👁️</span>
-                            <span>{viewingAsAdminId === user.id ? "Opening…" : "View"}</span>
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setRequestModalAdmin(user)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-800 transition hover:bg-blue-100"
+                              title="Open Transcript Request Form for this admin"
+                            >
+                              <span>📄</span>
+                              <span>New Request</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={viewingAsAdminId === user.id}
+                              onClick={() => void viewAsAdmin(user)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                              title="Open and view admin dashboard"
+                            >
+                              <span>👁️</span>
+                              <span>{viewingAsAdminId === user.id ? "Opening…" : "View"}</span>
+                            </button>
+                          </>
                         )}
                         <button
                           type="button"
@@ -1286,8 +1387,8 @@ export default function SuperAdminDashboard({
                                     }
                                   }}
                                   className={`text-[10px] font-bold px-1.5 py-0.5 rounded transition ${copiedSlugId === user.id
-                                      ? "bg-emerald-600 text-white"
-                                      : "bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200"
+                                    ? "bg-emerald-600 text-white"
+                                    : "bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200"
                                     }`}
                                   title="Copy unique customer portal URL for this admin"
                                 >
@@ -1382,16 +1483,27 @@ export default function SuperAdminDashboard({
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-1.5">
                           {user.role === "admin" && (
-                            <button
-                              type="button"
-                              disabled={viewingAsAdminId === user.id}
-                              onClick={() => void viewAsAdmin(user)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 hover:border-emerald-400"
-                              title={`Open & view admin dashboard as ${user.fullName || user.email}`}
-                            >
-                              <span>👁️</span>
-                              <span>{viewingAsAdminId === user.id ? "Opening…" : "View Dashboard"}</span>
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setRequestModalAdmin(user)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 hover:border-blue-300"
+                                title={`Open Transcript Request Form for ${user.fullName || user.email}`}
+                              >
+                                <span>📄</span>
+                                <span>New Request</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={viewingAsAdminId === user.id}
+                                onClick={() => void viewAsAdmin(user)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 hover:border-emerald-400"
+                                title={`Open & view admin dashboard as ${user.fullName || user.email}`}
+                              >
+                                <span>👁️</span>
+                                <span>{viewingAsAdminId === user.id ? "Opening…" : "View Dashboard"}</span>
+                              </button>
+                            </>
                           )}
                           <button
                             type="button"
@@ -1598,18 +1710,18 @@ export default function SuperAdminDashboard({
                     <div className="flex items-center gap-2 mt-1">
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-full px-2.5 sm:px-3 py-0.5 sm:py-1 text-[11px] sm:text-xs font-bold uppercase tracking-wider ${selectedPaymentRequest.paymentStatus === "paid"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : selectedPaymentRequest.paymentStatus === "pending"
-                              ? "bg-amber-100 text-amber-800"
-                              : "bg-rose-100 text-rose-800"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : selectedPaymentRequest.paymentStatus === "pending"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-rose-100 text-rose-800"
                           }`}
                       >
                         <span
                           className={`h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full ${selectedPaymentRequest.paymentStatus === "paid"
-                              ? "bg-emerald-600"
-                              : selectedPaymentRequest.paymentStatus === "pending"
-                                ? "bg-amber-600"
-                                : "bg-rose-600"
+                            ? "bg-emerald-600"
+                            : selectedPaymentRequest.paymentStatus === "pending"
+                              ? "bg-amber-600"
+                              : "bg-rose-600"
                             }`}
                         />
                         {selectedPaymentRequest.paymentStatus}
@@ -2009,12 +2121,64 @@ export default function SuperAdminDashboard({
               </div>
 
               <div className="p-6 space-y-4">
-                <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-xs text-blue-900">
-                  <p className="font-semibold mb-1">Invitation Link Active for 72 Hours</p>
-                  <p className="text-blue-700">
-                    An email notification has been dispatched to <strong>{inviteModalData.email}</strong> containing their direct setup link and their unique customer portal URL.
-                  </p>
-                </div>
+                {inviteModalData.emailSent ? (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/90 p-4 text-xs text-emerald-900">
+                    <div className="flex items-center gap-2 font-semibold text-emerald-800 mb-1">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-200 text-emerald-800 text-[11px] font-bold">✓</span>
+                      <span>Email Delivered to Inbox ({inviteModalData.email})</span>
+                    </div>
+                    <p className="text-emerald-700">
+                      An email containing the 6-digit OTP code and setup link has been sent directly to <strong>{inviteModalData.email}</strong>.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50/95 p-4 text-xs text-amber-900">
+                    <div className="flex items-center gap-2 font-bold text-amber-900 mb-1">
+                      <span className="text-amber-600 text-sm">⚠️</span>
+                      <span>Email Delivery Notice (Live SMTP not configured)</span>
+                    </div>
+                    <p className="text-amber-800 leading-relaxed">
+                      {inviteModalData.emailDeliveryError
+                        ? `Notice: ${inviteModalData.emailDeliveryError}`
+                        : "Email delivery service (RESEND_API_KEY & EMAIL_FROM) is not configured in .env."}
+                    </p>
+                    <p className="mt-1.5 font-semibold text-amber-900">
+                      Please copy the 6-digit OTP code and password setup link below and share them directly with the admin:
+                    </p>
+                  </div>
+                )}
+
+                {inviteModalData.otpCode && (
+                  <div className="rounded-xl border border-blue-300 bg-blue-50/90 p-4 text-center">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-blue-800 mb-1">
+                      Unique 6-Digit Password &amp; Setup OTP
+                    </p>
+                    <div className="flex items-center justify-center gap-2">
+                      <span className="font-mono text-2xl sm:text-3xl font-extrabold tracking-[0.2em] text-blue-950 bg-white px-4 py-1.5 rounded-xl border border-blue-200 shadow-inner select-all">
+                        {inviteModalData.otpCode}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (typeof navigator !== "undefined" && navigator.clipboard && inviteModalData.otpCode) {
+                            navigator.clipboard.writeText(inviteModalData.otpCode);
+                            setCopiedOtpCode(true);
+                            setTimeout(() => setCopiedOtpCode(false), 3000);
+                          }
+                        }}
+                        className={`rounded-xl px-3 py-2 text-xs font-bold transition ${copiedOtpCode
+                          ? "bg-emerald-600 text-white"
+                          : "bg-blue-600 text-white hover:bg-blue-700"
+                          }`}
+                      >
+                        {copiedOtpCode ? "Copied! ✓" : "Copy OTP"}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-blue-600 mt-1.5">
+                      The admin can enter this OTP code on the setup page to choose their password.
+                    </p>
+                  </div>
+                )}
 
                 {inviteModalData.uniquePortalUrl && (
                   <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 space-y-2">
@@ -2039,8 +2203,8 @@ export default function SuperAdminDashboard({
                           }
                         }}
                         className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition ${copiedPortalModalLink
-                            ? "bg-emerald-700 text-white"
-                            : "bg-emerald-600 text-white hover:bg-emerald-700"
+                          ? "bg-emerald-700 text-white"
+                          : "bg-emerald-600 text-white hover:bg-emerald-700"
                           }`}
                       >
                         {copiedPortalModalLink ? "Copied! ✓" : "Copy URL"}
@@ -2071,8 +2235,8 @@ export default function SuperAdminDashboard({
                         }
                       }}
                       className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold transition ${copiedInviteLink
-                          ? "bg-emerald-600 text-white"
-                          : "bg-blue-600 text-white hover:bg-blue-700"
+                        ? "bg-emerald-600 text-white"
+                        : "bg-blue-600 text-white hover:bg-blue-700"
                         }`}
                     >
                       {copiedInviteLink ? "Copied! ✓" : "Copy Link"}
@@ -2113,9 +2277,27 @@ export default function SuperAdminDashboard({
             >
               <div className="flex items-start justify-between border-b border-slate-100 p-6">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-100 text-blue-700 text-base">
-                    ✏️
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setEditingUser(null)}
+                    title="Go back / Close"
+                    aria-label="Go back"
+                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-100 text-blue-700 hover:bg-blue-200 transition cursor-pointer"
+                  >
+                    <svg
+                      className="h-5 w-5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2.2}
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"
+                      />
+                    </svg>
+                  </button>
                   <div>
                     <h3 id="edit-user-title" className="text-base sm:text-lg font-bold text-slate-900">
                       Edit Account Details
@@ -2125,14 +2307,31 @@ export default function SuperAdminDashboard({
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={updatingUser}
-                  onClick={() => setEditingUser(null)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                >
-                  ✕
-                </button>
+                <div className="flex items-center gap-2">
+                  {editingUser.role === "admin" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = editingUser;
+                        setEditingUser(null);
+                        setRequestModalAdmin(target);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#173d35] px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#245246] transition"
+                      title="Open Transcript Request Form for this admin"
+                    >
+                      <span>📄</span>
+                      <span>New Request</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={updatingUser}
+                    onClick={() => setEditingUser(null)}
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
 
               <form onSubmit={handleUpdateUser} className="p-6 space-y-4">
@@ -2179,6 +2378,101 @@ export default function SuperAdminDashboard({
                     </p>
                   </div>
                 )}
+
+                {editingUser.role === "admin" && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 sm:p-4">
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[11px] font-bold text-white">₦</span>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-emerald-950">
+                          Tag Admin Pricing / Custom Rates
+                        </label>
+                      </div>
+                      <span className="text-[10px] text-emerald-700 font-medium">95% Admin / 5% Platform</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 mb-3">
+                      Set custom prices for this admin. When alumni use this admin&apos;s link, these tagged rates apply and 95% of payment goes to the admin. Leave blank to use default system rates.
+                    </p>
+                    <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                      {(monitoring?.products || []).filter((p) => p.isActive).map((product) => {
+                        const customVal = editCustomPricing[product.value];
+                        const currentValStr = customVal !== undefined ? String(customVal) : "";
+                        return (
+                          <div key={product.value} className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 rounded-lg border border-emerald-100 bg-white p-2 text-xs">
+                            <div className="min-w-0 pr-2">
+                              <p className="font-semibold text-slate-800 truncate">{product.label}</p>
+                              <p className="text-[10px] text-slate-500">
+                                Default system rate: <strong>₦{Number(product.amount).toLocaleString("en-NG")}</strong>
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1 self-end sm:self-auto shrink-0">
+                              <span className="text-xs text-slate-400 font-semibold">₦</span>
+                              <input
+                                type="number"
+                                min={0}
+                                step={500}
+                                placeholder={String(product.amount)}
+                                value={currentValStr}
+                                onChange={(e) => {
+                                  const rawVal = e.target.value.trim();
+                                  setEditCustomPricing((prev) => {
+                                    const next = { ...prev };
+                                    if (rawVal === "") {
+                                      delete next[product.value];
+                                    } else {
+                                      const num = Number(rawVal);
+                                      if (!isNaN(num) && num >= 0) {
+                                        next[product.value] = num;
+                                      }
+                                    }
+                                    return next;
+                                  });
+                                }}
+                                className="w-24 sm:w-28 rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="border-t border-slate-100 pt-3">
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+                      Change Account Password
+                    </label>
+                    <span className="text-[10px] text-slate-400">(Optional — leave blank to keep current)</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <input
+                        type="password"
+                        value={editNewPassword}
+                        onChange={(e) => setEditNewPassword(e.target.value)}
+                        placeholder="New password (min 9)"
+                        minLength={9}
+                        maxLength={200}
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                    <div>
+                      <input
+                        type="password"
+                        value={editConfirmPassword}
+                        onChange={(e) => setEditConfirmPassword(e.target.value)}
+                        placeholder="Confirm password"
+                        minLength={9}
+                        maxLength={200}
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                  </div>
+                  {editNewPassword && editConfirmPassword && editNewPassword !== editConfirmPassword && (
+                    <p className="mt-1 text-[11px] text-rose-600 font-medium">Passwords do not match.</p>
+                  )}
+                </div>
 
                 <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
                   <button
@@ -2259,6 +2553,16 @@ export default function SuperAdminDashboard({
             </div>
           </div>
         )}
+
+        {/* Super Admin & Admin Specific New Request Modal */}
+        <AdminNewRequestModal
+          isOpen={isSuperAdminNewRequestOpen || Boolean(requestModalAdmin)}
+          onClose={() => {
+            setIsSuperAdminNewRequestOpen(false);
+            setRequestModalAdmin(null);
+          }}
+          adminId={requestModalAdmin?.id || undefined}
+        />
       </main>
     </div>
   );

@@ -23,6 +23,7 @@ const requiredFields = [
 ] as const;
 
 type TranscriptRequest = Record<(typeof requiredFields)[number], string> & {
+  department?: string;
   deliveryMethod?: "email" | "dhl";
   dhlContinent?: string;
   dhlCountry?: string;
@@ -65,6 +66,7 @@ export async function GET(request: Request) {
           mode_of_admission AS "modeOfAdmission", level_of_study AS "levelOfStudy",
           matriculation_number AS "matriculationNumber", document_type AS "documentType",
           first_name AS "firstName", other_name AS "otherName", surname,
+          department,
           phone_number AS "phoneNumber", email, month_of_graduation AS "monthOfGraduation",
           year_of_graduation AS "yearOfGraduation", recipient_institution AS "recipientInstitution",
           recipient_address AS "recipientAddress", delivery_method AS "deliveryMethod",
@@ -318,6 +320,7 @@ export async function POST(request: Request) {
         first_name,
         other_name,
         surname,
+        department,
         phone_number,
         email,
         month_of_graduation,
@@ -346,6 +349,7 @@ export async function POST(request: Request) {
         ${body.firstName!.trim()},
         ${body.otherName!.trim()},
         ${body.surname!.trim()},
+        ${body.department ? String(body.department).trim() : null},
         ${body.phoneNumber!.trim()},
         ${body.email!.trim()},
         ${body.monthOfGraduation!.trim()},

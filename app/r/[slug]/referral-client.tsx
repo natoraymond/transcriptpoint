@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import Home from "../../page";
+import AdminReferralForm from "../../components/admin-referral-form";
 import UniversalNavbar from "../../components/universal-navbar";
 
 type AdminInfo = {
@@ -84,29 +84,6 @@ export default function AdminReferralClient({ slug }: { slug: string }) {
     );
   }
 
-  return (
-    <div>
-      {/* Top Admin Referral Banner */}
-      <div className="bg-[#173d35] text-white px-4 py-2.5 text-xs sm:text-sm shadow-inner">
-        <div className="mx-auto max-w-5xl flex flex-col sm:flex-row items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-400/20 text-emerald-300 text-xs font-bold">
-              ✓
-            </span>
-            <span>
-              Official Representative Portal: <strong>{admin.fullName}</strong>
-            </span>
-          </div>
-          {admin.settlementBankName && admin.settlementAccountNumber && (
-            <div className="text-[11px] sm:text-xs text-emerald-200 bg-emerald-900/40 px-3 py-1 rounded-full border border-emerald-500/20">
-              Verified Settlement: {admin.settlementBankName} ({admin.settlementAccountNumber})
-            </div>
-          )}
-        </div>
-      </div>
-
-      <Home />
-    </div>
-  );
+  return <AdminReferralForm admin={admin} />;
 }
 

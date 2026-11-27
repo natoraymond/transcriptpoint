@@ -23,6 +23,7 @@ function receiptHtml(request: Record<string, unknown>, service: string, amount: 
   const rows = [
     ["Applicant", `${request.firstName} ${request.otherName} ${request.surname}`],
     ["Matriculation number", request.matriculationNumber],
+    ...(request.department ? [["Department", request.department]] : []),
     ["Service", service],
     ["Graduation", `${request.monthOfGraduation} ${request.yearOfGraduation}`],
     ["Recipient institution", request.recipientInstitution],
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
     const sql = getDatabase();
     const [savedRequest] = await sql`
       SELECT id, first_name AS "firstName", other_name AS "otherName", surname,
-        matriculation_number AS "matriculationNumber", email, transcript_format AS "transcriptFormat",
+        matriculation_number AS "matriculationNumber", department, email, transcript_format AS "transcriptFormat",
         month_of_graduation AS "monthOfGraduation", year_of_graduation AS "yearOfGraduation",
         recipient_institution AS "recipientInstitution", delivery_method AS "deliveryMethod",
         dhl_delivery_price_kobo AS "dhlDeliveryPriceKobo", dhl_state AS "dhlState", dhl_country AS "dhlCountry",
@@ -105,7 +106,22 @@ export async function POST(request: Request) {
     if (!transcriptOption) {
       return NextResponse.json({ error: "The saved transcript service is invalid" }, { status: 400 });
     }
-    const optionAmountNgn = Number(transcriptOption.amount);
+
+    // Check if the assigned admin has custom pricing for this option
+    let optionAmountNgn = Number(transcriptOption.amount);
+    if (savedRequest.adminId) {
+      const [adminUser] = await sql`
+        SELECT custom_pricing AS "customPricing"
+        FROM portal_users
+        WHERE id = ${savedRequest.adminId}
+        LIMIT 1
+      `;
+      const customPricing = (adminUser?.customPricing || {}) as Record<string, number>;
+      if (customPricing[String(savedRequest.transcriptFormat)] !== undefined && typeof customPricing[String(savedRequest.transcriptFormat)] === "number") {
+        optionAmountNgn = customPricing[String(savedRequest.transcriptFormat)];
+      }
+    }
+
     const dhlDeliveryFeeNgn = savedRequest.deliveryMethod === "dhl" && savedRequest.dhlDeliveryPriceKobo
       ? Math.round(Number(savedRequest.dhlDeliveryPriceKobo) / 100)
       : 0;

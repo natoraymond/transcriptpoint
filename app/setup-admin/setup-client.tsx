@@ -20,6 +20,7 @@ export default function AdminSetupClient() {
   // Form states
   const [fullName, setFullName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
+  const [otpCode, setOtpCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [referralSlug, setReferralSlug] = useState("");
@@ -134,6 +135,7 @@ export default function AdminSetupClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           token,
+          otp: otpCode.trim() || undefined,
           fullName,
           phoneNumber,
           password,
@@ -299,8 +301,25 @@ export default function AdminSetupClient() {
             <div className="space-y-4 border-t border-slate-100 pt-5">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] text-white">2</span>
-                Set Account Password
+                Verification OTP &amp; Account Password
               </h2>
+
+              <div className="rounded-2xl border border-blue-200 bg-blue-50/60 p-4">
+                <label className="block text-xs font-bold uppercase tracking-wider text-blue-900 mb-1">
+                  6-Digit Verification OTP Code *
+                </label>
+                <p className="text-xs text-blue-700 mb-2.5">
+                  Enter the 6-digit verification code sent to your email (<strong>{adminEmail}</strong>) by the Super Administrator.
+                </p>
+                <input
+                  type="text"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
+                  placeholder="e.g. 123456"
+                  className="w-full sm:w-64 rounded-xl border border-blue-300 bg-white px-3.5 py-2.5 text-base sm:text-lg font-mono font-bold tracking-[0.25em] text-blue-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100 text-center sm:text-left"
+                />
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>

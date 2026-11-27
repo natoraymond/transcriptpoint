@@ -27,9 +27,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
+      <body className="min-h-full flex flex-col" suppressHydrationWarning>
         <SessionTimeoutManager />
-        <div id="site-content">{children}</div>
+        <div id="site-content" suppressHydrationWarning>{children}</div>
         <SiteFooter />
       </body>
     </html>

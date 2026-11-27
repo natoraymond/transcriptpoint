@@ -84,6 +84,18 @@ export async function POST(request: Request) {
           : [...defaultAdminPermissions]
         : [];
 
+    // Generate unique referral slug for admin
+    let referralSlug: string | null = null;
+    if (role === "admin") {
+      let baseSlug = (fullName || email.split("@")[0] || "admin")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      if (!baseSlug) baseSlug = "admin";
+      const randomSuffix = Math.random().toString(36).substring(2, 6);
+      referralSlug = `${baseSlug}-${randomSuffix}`;
+    }
+
     const passwordHash = await hashPassword(password);
     const sql = getDatabase();
 
@@ -95,7 +107,8 @@ export async function POST(request: Request) {
         role,
         permissions,
         is_active,
-        email_verified_at
+        email_verified_at,
+        referral_slug
       )
       VALUES (
         ${email},
@@ -104,10 +117,11 @@ export async function POST(request: Request) {
         ${role},
         ${JSON.stringify(assignedPermissions)}::jsonb,
         TRUE,
-        NOW()
+        NOW(),
+        ${referralSlug}
       )
       ON CONFLICT (email) DO NOTHING
-      RETURNING id, email, full_name AS "fullName", role, permissions, is_active AS "isActive", created_at AS "createdAt"
+      RETURNING id, email, full_name AS "fullName", role, permissions, is_active AS "isActive", created_at AS "createdAt", referral_slug AS "referralSlug"
     `;
 
     if (!created) {

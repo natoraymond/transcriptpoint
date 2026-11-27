@@ -544,7 +544,21 @@ export default function Home() {
         const result = (await response.json()) as { options?: TranscriptOption[]; error?: string };
         if (!response.ok || !result.options) throw new Error(result.error || "Unable to load transcript options");
         if (isMounted) {
-          const activeOptions = result.options.filter((option) => option.isActive);
+          // If accessing via an admin referral link with custom tagged pricing, apply overrides
+          let customPricing: Record<string, number> = {};
+          try {
+            const raw = sessionStorage.getItem("referred-custom-pricing");
+            if (raw) customPricing = JSON.parse(raw);
+          } catch { }
+
+          const activeOptions = result.options
+            .filter((option) => option.isActive)
+            .map((option) => {
+              if (customPricing[option.value] !== undefined && typeof customPricing[option.value] === "number") {
+                return { ...option, amount: customPricing[option.value] };
+              }
+              return option;
+            });
           setTranscriptOptions(activeOptions);
           setSelectedTranscriptCategory(
             activeOptions.find((option) => option.category.toLowerCase().includes("softcopy"))?.category ??
@@ -776,7 +790,9 @@ export default function Home() {
   const visibleTranscriptCategory = selectedTranscriptOption?.category ?? (selectedTranscriptCategory || transcriptCategories[0] || "");
   const visibleTranscriptOptions = transcriptOptions.filter((option) => option.category === visibleTranscriptCategory);
 
-  if (pathname !== "/request") {
+  // If accessed directly on /request or /r/[slug] or with a referred admin in session, show the request form directly
+  const hasReferredAdmin = typeof window !== "undefined" && Boolean(sessionStorage.getItem("referred-admin-id"));
+  if (pathname !== "/request" && !pathname?.startsWith("/r/") && !hasReferredAdmin) {
     return <LandingPage onGetStarted={() => router.push("/request")} />;
   }
 

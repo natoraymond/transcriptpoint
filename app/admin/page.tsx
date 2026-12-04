@@ -1350,8 +1350,9 @@ export default function AdminDashboardPage() {
         extraLinks={[
           { label: "Dashboard", href: "/admin" },
           { label: "User Directory", href: "/admin/users" },
-          { label: "New Request", href: adminReferralUrl },
+          { label: "New Request", href: adminReferralUrl, onClick: () => setIsNewRequestModalOpen(true) },
         ]}
+        onNewRequestClick={() => setIsNewRequestModalOpen(true)}
       />
       <div className="mx-auto flex max-w-[1600px] w-full min-w-0 flex-col gap-4 p-3 sm:p-4 lg:flex-row lg:gap-6 lg:p-6">
         {/* Mobile Navigation bar with sticky scrolling and support button */}

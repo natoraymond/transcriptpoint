@@ -215,13 +215,24 @@ export default function UniversalNavbar({
                 )}
                 <span className="max-w-[120px] truncate">{activeDisplayUser.fullName || getDashboardLabel()}</span>
               </Link>
-              <Link
-                href={targetNewRequestHref}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#173d35] px-4 py-2 text-xs font-semibold text-white shadow-md shadow-[#173d35]/20 transition hover:bg-[#22574b]"
-              >
-                <span>Request</span>
-                <span aria-hidden="true">↗</span>
-              </Link>
+              {onNewRequestClick ? (
+                <button
+                  type="button"
+                  onClick={onNewRequestClick}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#173d35] px-4 py-2 text-xs font-semibold text-white shadow-md shadow-[#173d35]/20 transition hover:bg-[#22574b] cursor-pointer"
+                >
+                  <span>Request</span>
+                  <span aria-hidden="true">↗</span>
+                </button>
+              ) : (
+                <Link
+                  href={targetNewRequestHref}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#173d35] px-4 py-2 text-xs font-semibold text-white shadow-md shadow-[#173d35]/20 transition hover:bg-[#22574b]"
+                >
+                  <span>Request</span>
+                  <span aria-hidden="true">↗</span>
+                </Link>
+              )}
             </div>
           ) : (
             <div className="flex items-center gap-2.5">

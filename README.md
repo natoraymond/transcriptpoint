@@ -31,7 +31,7 @@ Transcript service labels, NGN prices, categories, and DHL requirements are main
 
 ## Payment confirmation emails
 
-After Paystack reports a successful checkout, the app verifies the transaction using `PAYSTACK_SECRET_KEY`, confirms the amount and applicant email against the saved request, marks that database request as paid, and sends an invoice-style receipt to the applicant's email address using Resend. The email contains the request and payment details read from the database. Configure `RESEND_API_KEY` and `EMAIL_FROM` using a sender address verified in Resend. Keep the Paystack secret and Resend API key server-side; only the Paystack public key belongs in a `NEXT_PUBLIC_` variable.
+The app initializes Paystack-hosted checkout and verifies the returned transaction on the server using `PAYSTACK_SECRET_KEY`. It confirms the amount and applicant email against the saved request, marks that database request as paid, and sends an invoice-style receipt to the applicant's email address using Resend. The email contains the request and payment details read from the database. Configure `RESEND_API_KEY` and `EMAIL_FROM` using a sender address verified in Resend. Keep Paystack and Resend keys, along with `DATABASE_URL`, server-side; no Paystack key needs a `NEXT_PUBLIC_` prefix.
 
 Run `npm run db:migrate` after pulling this change to add the receipt delivery timestamp to existing databases.
 

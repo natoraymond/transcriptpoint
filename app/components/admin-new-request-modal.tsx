@@ -70,8 +70,34 @@ export default function AdminNewRequestModal({ isOpen, onClose, adminId }: Props
   const [referenceNumber, setReferenceNumber] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [isReviewStep, setIsReviewStep] = useState(false);
 
   if (!isOpen) return null;
+
+  const closeModal = () => {
+    setIsReviewStep(false);
+    setError("");
+    onClose();
+  };
+
+  const handleReview = (e: FormEvent) => {
+    e.preventDefault();
+    if (!matricNumber.trim() || !firstName.trim() || !surname.trim() || !email.trim() || !phoneNumber.trim() || !department.trim() || !monthOfGraduation || !yearOfGraduation) {
+      setError("Please fill in all required fields.");
+      return;
+    }
+
+    const matricValidation = validateMatriculationNumber(matricNumber, "Undergraduate");
+    if (!matricValidation.isValid) {
+      setMatricError(matricValidation.errorMessage);
+      setError(matricValidation.errorMessage);
+      return;
+    }
+
+    setMatricError("");
+    setError("");
+    setIsReviewStep(true);
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -174,7 +200,7 @@ export default function AdminNewRequestModal({ isOpen, onClose, adminId }: Props
           <button
             type="button"
             disabled={submitting}
-            onClick={onClose}
+            onClick={closeModal}
             aria-label="Close modal"
             className="rounded-lg p-1.5 text-white/70 hover:bg-white/10 hover:text-white transition"
           >
@@ -183,222 +209,130 @@ export default function AdminNewRequestModal({ isOpen, onClose, adminId }: Props
         </div>
 
         {/* Modal Body / Form */}
-        <form onSubmit={handleSubmit} className="p-5 sm:p-7 space-y-4 max-h-[80vh] overflow-y-auto text-xs sm:text-sm">
-          {error && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 font-medium">
-              {error}
-            </div>
-          )}
+        {isReviewStep ? (
+          <div className="p-5 sm:p-7 max-h-[80vh] overflow-y-auto text-xs sm:text-sm">
+            {error && (
+              <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 font-medium">
+                {error}
+              </div>
+            )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Matriculation number */}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Matriculation number <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={40}
-                value={matricNumber}
-                onChange={(e) => {
-                  setMatricNumber(e.target.value);
-                  if (matricError) setMatricError("");
-                }}
-                placeholder="Enter matriculation number"
-                className={`w-full rounded-xl border ${matricError ? "border-red-500 focus:border-red-500 focus:ring-red-500/20" : "border-slate-300 focus:border-[#173d35] focus:ring-emerald-100"} px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2`}
-              />
-              {matricError && (
-                <span className="mt-1.5 block text-xs font-medium text-red-600">{matricError}</span>
-              )}
+            <div className="mb-5">
+              <h3 className="text-lg font-bold text-slate-900">Review your request</h3>
+              <p className="mt-1 text-xs text-slate-500">Confirm the details below before proceeding to payment.</p>
             </div>
 
-            {/* First name */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                First name <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                placeholder="First name"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100"
-              />
-            </div>
+            <dl className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">
+              <div><dt className="font-semibold text-slate-500">Matriculation number</dt><dd className="mt-1 font-medium text-slate-900">{matricNumber}</dd></div>
+              <div><dt className="font-semibold text-slate-500">Full name</dt><dd className="mt-1 font-medium text-slate-900">{firstName} {otherName} {surname}</dd></div>
+              <div><dt className="font-semibold text-slate-500">Email</dt><dd className="mt-1 font-medium text-slate-900">{email}</dd></div>
+              <div><dt className="font-semibold text-slate-500">Phone number</dt><dd className="mt-1 font-medium text-slate-900">{phoneNumber}</dd></div>
+              <div><dt className="font-semibold text-slate-500">Department</dt><dd className="mt-1 font-medium text-slate-900">{department}</dd></div>
+              <div><dt className="font-semibold text-slate-500">Graduation</dt><dd className="mt-1 font-medium text-slate-900">{monthOfGraduation} {yearOfGraduation}</dd></div>
+              <div className="sm:col-span-2"><dt className="font-semibold text-slate-500">Recipient</dt><dd className="mt-1 font-medium text-slate-900">{recipientInstitution || "Official Recipient"}</dd></div>
+              <div className="sm:col-span-2"><dt className="font-semibold text-slate-500">Recipient address</dt><dd className="mt-1 font-medium text-slate-900">{recipientAddress || "Official Delivery Address"}</dd></div>
+              <div className="sm:col-span-2"><dt className="font-semibold text-slate-500">Reference number</dt><dd className="mt-1 font-medium text-slate-900">{referenceNumber || "N/A"}</dd></div>
+            </dl>
 
-            {/* Surname */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Surname <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={surname}
-                onChange={(e) => setSurname(e.target.value)}
-                placeholder="Surname"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100"
-              />
-            </div>
-
-            {/* Other name */}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Other name (Middle name)
-              </label>
-              <input
-                type="text"
-                value={otherName}
-                onChange={(e) => setOtherName(e.target.value)}
-                placeholder="Middle / Other name (Optional)"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100"
-              />
-            </div>
-
-            {/* E-mail */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                E-mail <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="email"
-                required
-                maxLength={254}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100"
-              />
-            </div>
-
-            {/* Phone Number */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Phone Number <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="tel"
-                required
-                value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
-                placeholder="+234 800 000 0000"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100"
-              />
-            </div>
-
-            {/* Department */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Department <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={department}
-                onChange={(e) => setDepartment(e.target.value)}
-                placeholder="Psychology"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100 font-medium"
-              />
-            </div>
-
-            {/* Month of graduation */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Month of graduation <span className="text-red-500">*</span>
-              </label>
-              <select
-                required
-                value={monthOfGraduation}
-                onChange={(e) => setMonthOfGraduation(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100 bg-white"
+            <div className="flex items-center justify-end gap-2.5 pt-5 mt-5 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => { setError(""); setIsReviewStep(false); }}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
               >
-                <option value="">Select month</option>
-                {["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
-            </div>
-
-            {/* Year of graduation */}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Year of graduation <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={4}
-                value={yearOfGraduation}
-                onChange={(e) => setYearOfGraduation(e.target.value)}
-                placeholder="e.g. 2024"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100"
-              />
-            </div>
-
-            {/* Recipient Institution/Organization */}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Recipient Institution/Organization............( If you&apos;re sending it out )
-              </label>
-              <input
-                type="text"
-                value={recipientInstitution}
-                onChange={(e) => setRecipientInstitution(e.target.value)}
-                placeholder="Recipient University or Company (Optional)"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100"
-              />
-            </div>
-
-            {/* Recipient Address */}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Recipient Address
-              </label>
-              <input
-                type="text"
-                value={recipientAddress}
-                onChange={(e) => setRecipientAddress(e.target.value)}
-                placeholder="Destination Address (Optional)"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100"
-              />
-            </div>
-
-            {/* Reference Number */}
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Reference Number (Optional)
-              </label>
-              <input
-                type="text"
-                value={referenceNumber}
-                onChange={(e) => setReferenceNumber(e.target.value)}
-                placeholder="Reference / File number (Optional)"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100"
-              />
+                ← Edit Details
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={(e) => void handleSubmit(e)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#173d35] px-5 py-2 text-xs font-semibold text-white shadow hover:bg-[#22574b] transition disabled:opacity-50"
+              >
+                {submitting ? "Submitting..." : "Proceed to Payment →"}
+              </button>
             </div>
           </div>
+        ) : (
+          <form onSubmit={handleReview} className="p-5 sm:p-7 space-y-4 max-h-[80vh] overflow-y-auto text-xs sm:text-sm">
+            {error && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 font-medium">
+                {error}
+              </div>
+            )}
 
-          {/* Modal Footer Actions */}
-          <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={onClose}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#173d35] px-5 py-2 text-xs font-semibold text-white shadow hover:bg-[#22574b] transition disabled:opacity-50"
-            >
-              {submitting ? "Submitting..." : "Submit Request →"}
-            </button>
-          </div>
-        </form>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Matriculation number <span className="text-red-500">*</span></label>
+                <input type="text" required maxLength={40} value={matricNumber} onChange={(e) => { setMatricNumber(e.target.value); if (matricError) setMatricError(""); }} placeholder="Enter matriculation number" className={`w-full rounded-xl border ${matricError ? "border-red-500 focus:border-red-500 focus:ring-red-500/20" : "border-slate-300 focus:border-[#173d35] focus:ring-emerald-100"} px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2`} />
+                {matricError && <span className="mt-1.5 block text-xs font-medium text-red-600">{matricError}</span>}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">First name <span className="text-red-500">*</span></label>
+                <input type="text" required value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="First name" className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100" />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Surname <span className="text-red-500">*</span></label>
+                <input type="text" required value={surname} onChange={(e) => setSurname(e.target.value)} placeholder="Surname" className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100" />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Other name (Middle name)</label>
+                <input type="text" value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="Middle / Other name (Optional)" className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100" />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">E-mail <span className="text-red-500">*</span></label>
+                <input type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100" />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Phone Number <span className="text-red-500">*</span></label>
+                <input type="tel" required value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="+234 800 000 0000" className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100" />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Department <span className="text-red-500">*</span></label>
+                <input type="text" required value={department} onChange={(e) => setDepartment(e.target.value)} placeholder="Psychology" className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100 font-medium" />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Month of graduation <span className="text-red-500">*</span></label>
+                <select required value={monthOfGraduation} onChange={(e) => setMonthOfGraduation(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100 bg-white">
+                  <option value="">Select month</option>
+                  {["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((m) => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Year of graduation <span className="text-red-500">*</span></label>
+                <input type="text" required maxLength={4} value={yearOfGraduation} onChange={(e) => setYearOfGraduation(e.target.value)} placeholder="e.g. 2023" className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100" />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Recipient Institution/Organization............( If you&apos;re sending it out )</label>
+                <input type="text" value={recipientInstitution} onChange={(e) => setRecipientInstitution(e.target.value)} placeholder="Recipient University or Company (Optional)" className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100" />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Recipient Address</label>
+                <input type="text" value={recipientAddress} onChange={(e) => setRecipientAddress(e.target.value)} placeholder="Destination Address (Optional)" className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100" />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Reference Number (Optional)</label>
+                <input type="text" value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)} placeholder="Reference / File number (Optional)" className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#173d35] focus:outline-none focus:ring-2 focus:ring-emerald-100" />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
+              <button type="button" disabled={submitting} onClick={() => { setIsReviewStep(false); setError(""); }} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">Cancel</button>
+              <button type="submit" disabled={submitting} className="inline-flex items-center gap-1.5 rounded-xl bg-[#173d35] px-5 py-2 text-xs font-semibold text-white shadow hover:bg-[#22574b] transition disabled:opacity-50">Proceed to Review →</button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

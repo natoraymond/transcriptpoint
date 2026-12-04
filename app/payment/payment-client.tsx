@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import UniversalNavbar from "../components/universal-navbar";
 import { formatNaira } from "../lib/transcript-options";
@@ -18,6 +18,9 @@ type RequestData = {
   dhlDeliveryPriceKobo?: number | null;
   adminId?: string | null;
   paystackSubaccountCode?: string | null;
+  settlementBankName?: string | null;
+  settlementAccountNumber?: string | null;
+  settlementAccountName?: string | null;
 };
 type TranscriptOption = { value: string; label: string; amount: number; requiresDhl?: boolean };
 const emptyRequestSnapshot = () => null;
@@ -38,11 +41,12 @@ function parseRequest(snapshot: string | null) {
 export default function PaymentClient() {
   const searchParams = useSearchParams();
   const requestIdParam = searchParams.get("requestId");
+  const paymentReferenceParam = searchParams.get("reference") || searchParams.get("trxref");
 
   const sessionRequestValue = useSyncExternalStore(requestSubscription, requestSnapshot, emptyRequestSnapshot);
   const sessionRequest = parseRequest(sessionRequestValue);
   const [fetchedRequest, setFetchedRequest] = useState<RequestData | null>(null);
-  const [isLoadingSavedRequest, setIsLoadingSavedRequest] = useState(false);
+  const [isLoadingSavedRequest, setIsLoadingSavedRequest] = useState(() => Boolean(requestIdParam && /^\d+$/.test(requestIdParam)));
   const [requestLoadError, setRequestLoadError] = useState("");
 
   const request = fetchedRequest || sessionRequest;
@@ -60,6 +64,7 @@ export default function PaymentClient() {
     applicantName: string;
     applicantEmail: string;
   } | null>(null);
+  const processedReference = useRef("");
 
   const clearRequestAndExit = () => {
     try {
@@ -74,7 +79,6 @@ export default function PaymentClient() {
     if (!idToFetch || !/^\d+$/.test(idToFetch)) return;
 
     let active = true;
-    setIsLoadingSavedRequest(true);
     fetch(`/api/transcript-requests?requestId=${encodeURIComponent(idToFetch)}`, { cache: "no-store" })
       .then(async (response) => {
         const result = (await response.json()) as {
@@ -173,9 +177,8 @@ export default function PaymentClient() {
     ? Math.round(Number(request.dhlDeliveryPriceKobo) / 100)
     : 0;
   const totalAmount = optionAmount + dhlFee;
-  const totalAmountKobo = (optionAmount * 100) + (request?.deliveryMethod === "dhl" ? Number(request.dhlDeliveryPriceKobo || 0) : 0);
 
-  const confirmPayment = async (reference: string) => {
+  const confirmPayment = useCallback(async (reference: string) => {
     if (!request) return;
     setPendingReference(reference);
     setIsConfirming(true);
@@ -187,7 +190,7 @@ export default function PaymentClient() {
         body: JSON.stringify({ requestId: request.requestId, reference }),
       });
       const result = await response.json() as { paymentConfirmed?: boolean; emailSent?: boolean; error?: string };
-      if (result.paymentConfirmed) {
+      if (response.ok && result.paymentConfirmed) {
         setPaymentSuccessData({
           reference,
           amount: totalAmount,
@@ -207,63 +210,70 @@ export default function PaymentClient() {
       }
     } catch (error) {
       console.error("Unable to confirm Paystack payment", error);
-      // Even if network or email verification timed out, display the success completion screen
-      // so the applicant is NEVER shown the Pay button again after making payment.
-      setPaymentSuccessData({
-        reference,
-        amount: totalAmount,
-        emailSent: false,
-        serviceName: option?.label || request.transcriptFormat,
-        applicantName: `${request.firstName} ${request.surname}`.trim(),
-        applicantEmail: request.email,
-      });
-      setPendingReference("");
-      setPaymentStatus("");
+      // The verification request may have timed out after the database was updated.
+      // Only show success if the saved request confirms that payment was recorded.
       try {
-        sessionStorage.removeItem("transcript-request");
-      } catch { }
+        const statusResponse = await fetch(
+          `/api/transcript-requests?requestId=${encodeURIComponent(request.requestId)}`,
+          { cache: "no-store" },
+        );
+        const statusResult = await statusResponse.json() as {
+          request?: { paymentStatus?: string; paymentReference?: string };
+        };
+        if (statusResponse.ok && statusResult.request?.paymentStatus === "paid") {
+          setPaymentSuccessData({
+            reference: statusResult.request.paymentReference || reference,
+            amount: totalAmount,
+            emailSent: false,
+            serviceName: option?.label || request.transcriptFormat,
+            applicantName: `${request.firstName} ${request.surname}`.trim(),
+            applicantEmail: request.email,
+          });
+          setPendingReference("");
+          setPaymentStatus("");
+          try {
+            sessionStorage.removeItem("transcript-request");
+          } catch { }
+          return;
+        }
+      } catch (statusError) {
+        console.error("Unable to refresh saved payment status", statusError);
+      }
+
+      setPaymentStatus(
+        `Payment is not confirmed, and your request is still pending. ${error instanceof Error ? error.message : "Please complete or retry your payment below."} If Paystack was cancelled or incomplete, select Pay to return to checkout and finish the payment.`,
+      );
     } finally {
       setIsConfirming(false);
     }
-  };
+  }, [request, totalAmount, option]);
+
+  useEffect(() => {
+    if (!paymentReferenceParam || !request || options.length === 0 || processedReference.current === paymentReferenceParam) return;
+    processedReference.current = paymentReferenceParam;
+    void confirmPayment(paymentReferenceParam);
+  }, [paymentReferenceParam, request, options, confirmPayment]);
 
   const startPayment = async () => {
     if (!request || !option) {
       setPaymentStatus("Your request details are missing. Please return to the request form and try again.");
       return;
     }
-    const publicKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY;
-    if (!publicKey || !/^pk_(test|live)_[A-Za-z0-9]+$/.test(publicKey.trim())) {
-      setPaymentStatus("Paystack is not configured with a valid public key. Check NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY and restart the app.");
-      return;
-    }
     try {
-      const { default: Paystack } = await import("@paystack/inline-js");
-      const paystack = new Paystack();
-
-      // Configure checkout with 95/5 subaccount split if this request was created under an admin
-      const checkoutOptions: Record<string, unknown> = {
-        key: publicKey.trim(),
-        email: request.email,
-        amount: totalAmountKobo,
-        currency: "NGN",
-        firstname: request.firstName,
-        lastname: request.surname,
-        onSuccess: async (transaction: { reference: string }) => {
-          await confirmPayment(transaction.reference);
-        },
-        onCancel: () => setPaymentStatus("Payment was cancelled."),
-      };
-
-      if (request.paystackSubaccountCode) {
-        checkoutOptions.subaccount = request.paystackSubaccountCode;
-        checkoutOptions.bearer = "account"; // Main Super Admin account bears standard charges, admin receives their 95% split
+      setPaymentStatus("Connecting to secure Paystack checkout...");
+      const response = await fetch("/api/payments/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId: request.requestId }),
+      });
+      const result = await response.json() as { authorizationUrl?: string; error?: string };
+      if (!response.ok || !result.authorizationUrl) {
+        throw new Error(result.error || "Unable to start payment checkout");
       }
-
-      await paystack.checkout(checkoutOptions as any);
+      window.location.assign(result.authorizationUrl);
     } catch (error) {
-      console.error("Unable to start Paystack checkout", error);
-      setPaymentStatus("We could not connect to Paystack. Check your internet connection and try again.");
+      console.error("Unable to start secure payment checkout", error);
+      setPaymentStatus(error instanceof Error ? error.message : "We could not connect to Paystack. Please try again.");
     }
   };
 
@@ -451,10 +461,37 @@ export default function PaymentClient() {
           </section>
           <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">Paystack securely collects your payment details after you select the payment method you prefer.</div>
           {paymentStatus && <p role="status" className="mt-4 text-sm text-slate-600">{paymentStatus}</p>}
-          {pendingReference && !isConfirming && <button type="button" onClick={() => void confirmPayment(pendingReference)} className="mt-3 text-sm font-semibold text-[#173c5c] underline underline-offset-4">Retry payment confirmation / email receipt</button>}
+          {pendingReference && !isConfirming && <button type="button" onClick={() => void confirmPayment(pendingReference)} className="mt-3 text-sm font-semibold text-[#173c5c] underline underline-offset-4">Check this payment again</button>}
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-between"><button type="button" onClick={() => window.history.back()} className="inline-flex justify-center rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50">Back</button><button type="button" onClick={() => setIsDialogOpen(true)} disabled={isConfirming} className="inline-flex justify-center rounded-xl bg-[#173c5c] px-6 py-3 text-sm font-semibold text-white shadow-lg hover:bg-[#12314a] disabled:opacity-50">Pay {formatNaira(totalAmount)}</button></div>
         </div>
-        {isDialogOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 px-4 py-6" onClick={() => setIsDialogOpen(false)}><section role="dialog" aria-modal="true" aria-labelledby="payment-confirmation-title" className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8" onClick={(event) => event.stopPropagation()}><p className="text-xs font-semibold uppercase tracking-[.2em] text-slate-500">Review your order</p><h2 id="payment-confirmation-title" className="mt-2 text-2xl font-semibold text-slate-900">Confirm payment</h2><p className="mt-4 text-sm leading-6 text-slate-600">You have added a total of 1 request to your cart.</p><div className="mt-4 flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-4"><span className="text-sm text-slate-600">Your total bill</span><span className="text-lg font-semibold text-slate-900">{formatNaira(totalAmount)}</span></div><p className="mt-5 text-sm text-slate-700">Do you wish to proceed with payment?</p><div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end"><button type="button" onClick={() => setIsDialogOpen(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button><button type="button" onClick={() => { setIsDialogOpen(false); void startPayment(); }} className="rounded-xl bg-[#173c5c] px-5 py-3 text-sm font-semibold text-white hover:bg-[#12314a]">Confirm and pay</button></div></section></div>}
+        {isDialogOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 px-4 py-6" onClick={() => setIsDialogOpen(false)}><section role="dialog" aria-modal="true" aria-labelledby="payment-confirmation-title" className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8" onClick={(event) => event.stopPropagation()}><p className="text-xs font-semibold uppercase tracking-[.2em] text-slate-500">Review your order</p><h2 id="payment-confirmation-title" className="mt-2 text-2xl font-semibold text-slate-900">Confirm payment</h2><p className="mt-4 text-sm leading-6 text-slate-600">You have added a total of 1 request to your cart.</p><div className="mt-4 flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-4"><span className="text-sm text-slate-600">Your total bill</span><span className="text-lg font-semibold text-slate-900">{formatNaira(totalAmount)}</span></div><p className="mt-5 text-sm text-slate-700">Do you wish to proceed with payment?</p>
+
+          {/* Admin's Settlement Bank Details */}
+          {request.adminId && (
+            <div className="mt-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-700">
+              <p className="font-medium text-slate-900">Admin&apos;s Settlement Bank Details</p>
+              <div className="mt-2 space-y-1">
+                <div>
+                  <span className="font-semibold text-slate-800">Bank Name:</span>{" "}
+                  <span>{request.settlementBankName || "N/A"}</span>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-800">Account Number:</span>{" "}
+                  <span>{request.settlementAccountNumber || "N/A"}</span>
+                </div>
+                <div>
+                  <span className="font-semibold text-slate-800">Account Name:</span>{" "}
+                  <span>{request.settlementAccountName || "N/A"}</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setIsDialogOpen(false)} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+            <button type="button" onClick={() => { setIsDialogOpen(false); void startPayment(); }} className="rounded-xl bg-[#173c5c] px-5 py-3 text-sm font-semibold text-white hover:bg-[#12314a]">Confirm and pay</button>
+          </div>
+        </section></div>}
       </main>
     </div>
   );

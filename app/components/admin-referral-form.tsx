@@ -3,6 +3,7 @@
 import { useState, type FormEvent, useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import UniversalNavbar from "./universal-navbar";
+import AdminNewRequestModal from "./admin-new-request-modal";
 
 function validateMatriculationNumber(value: string, levelOfStudy?: string): { isValid: boolean; errorMessage: string } {
   const trimmed = value.trim();
@@ -76,6 +77,7 @@ export default function AdminReferralForm({ admin }: { admin: AdminInfo }) {
   const [referenceNumber, setReferenceNumber] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -164,6 +166,7 @@ export default function AdminReferralForm({ admin }: { admin: AdminInfo }) {
         theme="emerald"
         hideUser={true}
         extraLinks={[{ label: "Track Request", href: "/dashboard" }]}
+        onNewRequestClick={() => setIsRequestModalOpen(true)}
       />
 
       {/* Top Admin Referral Banner */}
@@ -405,6 +408,12 @@ export default function AdminReferralForm({ admin }: { admin: AdminInfo }) {
           </form>
         </div>
       </div>
+
+      <AdminNewRequestModal
+        isOpen={isRequestModalOpen}
+        onClose={() => setIsRequestModalOpen(false)}
+        adminId={admin.id}
+      />
     </div>
   );
 }

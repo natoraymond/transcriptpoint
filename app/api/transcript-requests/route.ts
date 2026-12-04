@@ -75,7 +75,10 @@ export async function GET(request: Request) {
           dhl_delivery_price_kobo AS "dhlDeliveryPriceKobo", reference_number AS "referenceNumber",
           receiver_email AS "receiverEmail", status, payment_status AS "paymentStatus",
           payment_reference AS "paymentReference", attachments, created_at AS "createdAt", user_id AS "userId",
-          admin_id AS "adminId", paystack_subaccount_code AS "paystackSubaccountCode"
+          admin_id AS "adminId", paystack_subaccount_code AS "paystackSubaccountCode",
+          (SELECT settlement_bank_name FROM portal_users WHERE id = transcript_requests.admin_id) AS "settlementBankName",
+          (SELECT settlement_account_number FROM portal_users WHERE id = transcript_requests.admin_id) AS "settlementAccountNumber",
+          (SELECT settlement_account_name FROM portal_users WHERE id = transcript_requests.admin_id) AS "settlementAccountName"
         FROM transcript_requests
         WHERE id = ${requestId}
         LIMIT 1
@@ -280,6 +283,7 @@ export async function POST(request: Request) {
     // Check referred admin context
     let assignedAdminId: string | null = null;
     let paystackSubaccountCode: string | null = null;
+    let assignedAdminDetails: { settlementBankName?: string | null; settlementAccountNumber?: string | null; settlementAccountName?: string | null } | null = null;
 
     if (body.adminId || body.adminSlug) {
       const adminFilter = body.adminId ? sql`id = ${body.adminId}` : sql`referral_slug = ${body.adminSlug}`;
@@ -373,12 +377,36 @@ export async function POST(request: Request) {
       await recordActivity(currentUser.id, "transcript_request_submitted", { requestId: String(savedRequest.id) });
     }
 
+    // Fetch the assigned admin's settlement details
+    let settlementBankName: string | null = null;
+    let settlementAccountNumber: string | null = null;
+    let settlementAccountName: string | null = null;
+
+    if (assignedAdminId) {
+      const [adminSettlement] = await sql`
+        SELECT settlement_bank_name, settlement_account_number, settlement_account_name
+        FROM portal_users
+        WHERE id = ${assignedAdminId}
+        LIMIT 1
+      `;
+      if (adminSettlement) {
+        settlementBankName = adminSettlement.settlement_bank_name;
+        settlementAccountNumber = adminSettlement.settlement_account_number;
+        settlementAccountName = adminSettlement.settlement_account_name;
+      }
+    }
+
     return NextResponse.json({
       id: savedRequest.id,
       dhlDeliveryPriceKobo: savedRequest.dhlDeliveryPriceKobo,
       deliveryMethod: savedRequest.deliveryMethod,
       dhlState: savedRequest.dhlState,
       dhlCountry: savedRequest.dhlCountry,
+      adminId: assignedAdminId,
+      paystackSubaccountCode,
+      settlementBankName,
+      settlementAccountNumber,
+      settlementAccountName,
     }, { status: 201 });
   } catch (error) {
     console.error("Unable to save transcript request", error);
